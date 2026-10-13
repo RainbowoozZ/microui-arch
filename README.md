@@ -17,6 +17,8 @@ GUI 库，~1100 行 ANSI C），用 **PlantUML** 画出它的<b>软件架构 / �
 | 🔧 生成 Web 页 | [`scripts/build_site.py`](scripts/build_site.py) |
 | ▶️ 无头运行器（零依赖） | [`examples/headless/main.c`](examples/headless/main.c) |
 | 🧊 3D demo（方块/锥桶/坐标系 + 可切换摄像头） | [`examples/3d/main.c`](examples/3d/main.c) |
+| 📄 3D 模块化文档页（架构 / 需求 / 性能 / 测试） | [`docs/3d/index.html`](docs/3d/index.html) |
+| 🧪 3D 单元测试 + 微基准（42 例，零依赖） | [`tests/3d/`](tests/3d/) |
 
 ## 快速开始
 
@@ -56,8 +58,10 @@ python scripts/build.py
 ## 重新生成图表与页面
 
 ```bash
-python scripts/render_diagrams.py   # diagrams/*.puml -> *.svg
+python scripts/build.py test        # 编译 + 运行 3D 单元测试/微基准 -> tests/3d/output.txt
+python scripts/render_diagrams.py   # diagrams/**/*.puml -> *.svg（含 diagrams/3d/）
 python scripts/build_site.py        # 从模板 + puml 源生成 docs/index.html
+python scripts/build_site_3d.py     # 从模板 + puml + 测试输出生成 docs/3d/index.html
 ```
 
 > ⚠️ Windows 中文环境下 JVM 默认 GBK，直接跑 plantuml.jar 会丢中文字符；
@@ -79,13 +83,28 @@ python scripts/build_site.py        # 从模板 + puml 源生成 docs/index.html
 cc_xyz_project/
 ├── microui/                  # 上游源码（rxi microui v2.01）
 ├── examples/headless/        # 零依赖无头运行器 + 运行输出
-├── examples/3d/              # 3D demo（固定功能管线 + microui 覆盖层）
-├── scripts/                  # fetch / build / render / build_site
+├── examples/3d/              # 3D demo（模块化：math3d/camera/eventlog/metrics/
+│                             #   renderer/scene/ui + main 组合根）
+├── tests/3d/                 # 3D 单元测试 + 微基准（零依赖，42 例）
+├── scripts/                  # fetch / build / render / build_site / build_site_3d
 ├── diagrams/                 # *.puml（源）+ *.svg（渲染结果）
+│   └── 3d/                   # 模块化架构 5 图（架构/帧流/生命周期/增删/测试）
 ├── docs/                     # index.html（Web 展示）+ 模板
+│   └── 3d/                   # index.html（3D 架构/需求/性能/测试页）+ requirements.md
 ├── bin/                      # 编译产物（gitignore）
 └── third_party/              # 下载的 SDL2（gitignore）
 ```
+
+## 3D demo 的模块化设计
+
+`examples/3d/` 已按「**增加一个模块 ≈ 需求 2 天；删除一个模块 ≈ 10 分钟**」拆分：一个文件一个
+关注点，`main.c` 里一张 `Module[] g_modules` 注册表完成 init → step → render → shutdown 的编排，
+增/删/替换模块 = 增/删一个文件 + 注册表改一行（+ 可选链接库）。分层：**纯逻辑层**
+（math3d / camera / eventlog，零依赖、可 UT）与 **IO 层**（renderer / scene / metrics / ui）严格分离。
+
+架构、需求、性能指标与测试发起入口汇编在 [`docs/3d/index.html`](docs/3d/index.html)
+（对应 5 张图见 [`diagrams/3d/`](diagrams/3d/)、需求台账见
+[`docs/3d/requirements.md`](docs/3d/requirements.md)）。
 
 ## License
 

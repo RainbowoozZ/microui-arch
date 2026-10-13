@@ -1,0 +1,19 @@
+@startuml 03_runtime_lifecycle
+!theme plain
+title 运行时生命周期（Module 注册表驱动）
+
+start
+:main 初始化 App 共享态;
+:逐个模块执行 init;
+
+while (app.running) is (运行中)
+  :处理输入（SDL 事件）;
+  :逐个模块执行 step（按表序）;
+  :逐个模块执行 render（表序 = Z 序）;
+  :renderer_present 交换缓冲;
+endwhile (退出)
+
+:逐个模块执行 shutdown;
+:释放资源、调用 SDL_Quit;
+stop
+@enduml

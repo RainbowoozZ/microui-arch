@@ -1,0 +1,50 @@
+@startuml 01_architecture
+!theme plain
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #556677
+skinparam component {
+  BackgroundColor #EEF3FA
+  BorderColor #2C5F8A
+}
+skinparam package {
+  BackgroundColor #F7F7F7
+  BorderColor #999999
+}
+
+title microui 3D demo —— 模块化架构总览
+
+package "纯逻辑层（零依赖，可 UT）" {
+  component "math3d" as math <<向量 / 视图矩阵>>
+  component "camera" as cam <<固定相机 + 自由视角>>
+  component "eventlog" as ev <<事件环形缓冲>>
+}
+
+package "IO / 平台层" {
+  component "renderer" as ren <<SDL2 + GL 2D 覆盖层>>
+  component "scene" as scn <<固定功能 3D 场景>>
+  component "metrics" as met <<CPU/RAM/GPU 指标>>
+  component "ui" as ui <<microui 面板 + 状态栏>>
+}
+
+package "组合根 (composition root)" {
+  component "main" as main <<事件循环 + Module[] 注册表>>
+}
+
+main ..> ren : init / flush / present
+main ..> scn : render
+main ..> ui  : input / build / draw
+main ..> met : init / step
+ui    ..> met : 读取指标
+ui    ..> ev  : 记录事件
+ui    ..> cam : 相机切换
+scn   ..> cam : 取视图矩阵
+scn   ..> math : 向量 / 矩阵
+cam   ..> math : 向量 / 矩阵
+
+note right of main
+  模块之间只通过 App 共享态通信，
+  各自状态留在自己的 .c 静态变量里。
+  增 / 删模块 = 增 / 删一个文件 + 注册表一行。
+end note
+@enduml

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>microui 3D demo —— 模块化架构 / 需求 / 性能 / 测试</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #161c2b; --panel2: #1c2436;
+    --fg: #dfe5f0; --dim: #93a0b4; --accent: #4da3ff; --line: #26304a;
+    --ok: #3fd08f; --warn: #ffc24d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.7 "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .hero { padding: 48px 24px 32px; text-align: center; border-bottom: 1px solid var(--line);
+          background: linear-gradient(180deg, #141b2e, #0f1420); }
+  .hero h1 { margin: 0 0 8px; font-size: 28px; }
+  .hero p { margin: 0; color: var(--dim); max-width: 760px; margin-inline: auto; }
+  nav { position: sticky; top: 0; background: rgba(15,20,32,.92); backdrop-filter: blur(6px);
+        border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 14px;
+        justify-content: center; font-size: 14px; }
+  nav a { color: var(--accent); text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 80px; }
+  section { margin-top: 40px; }
+  h2 { font-size: 21px; border-left: 4px solid var(--accent); padding-left: 12px; }
+  h3 { font-size: 16px; color: #c8d4e6; margin-top: 22px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .principle { font-size: 18px; text-align: center; padding: 22px; }
+  .principle b { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; font-size: 14px; }
+  th { background: var(--panel2); color: #c8d4e6; }
+  td.dim, .dim { color: var(--dim); }
+  .ok { color: var(--ok); }
+  code, pre { font-family: "Cascadia Code", Consolas, monospace; }
+  code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  pre { background: #0b0f18; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+        overflow-x: auto; font-size: 13px; line-height: 1.5; color: #cfe3ff; }
+  figure { margin: 18px 0; text-align: center; }
+  figure img { max-width: 100%; height: auto; background: #fff; border-radius: 8px;
+               border: 1px solid var(--line); }
+  figcaption { color: var(--dim); font-size: 13px; margin-top: 6px; }
+  details { margin: 10px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  details summary { cursor: pointer; padding: 10px 16px; color: var(--accent); font-size: 14px; }
+  details pre { margin: 0; border-radius: 0 0 8px 8px; border: 0; border-top: 1px solid var(--line); }
+  .badge { display: inline-block; background: var(--panel2); border: 1px solid var(--line);
+           border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--dim); }
+  .cta a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>microui 3D demo</h1>
+  <p>旋转方块 + 锥桶 + RGB 世界坐标系；固定功能 OpenGL 场景 + microui 覆盖层；
+  自由视角（WASD + 鼠标）；底部状态栏（FPS / CPU / 内存 / GPU）+ 事件历史栏。
+  本页覆盖 <b>架构 · 需求 · 性能 · 测试</b>，由 <code>scripts/build_site_3d.py</code> 从源文件自动生成。</p>
+</div>
+
+<nav>
+  <a href="#principle">核心原则</a>
+  <a href="#modules">模块清单</a>
+  <a href="#diagrams">架构图</a>
+  <a href="#requirements">需求</a>
+  <a href="#perf">性能指标</a>
+  <a href="#run">运行与测试</a>
+  <a href="../index.html">← microui 架构页</a>
+</nav>
+
+<main>
+
+<section id="principle">
+  <h2>核心架构原则</h2>
+  <div class="card principle">
+    <b>增加一个模块 ≈ 需求 2 天；删除一个模块 ≈ 10 分钟。</b><br>
+    <span class="dim">模块自有状态全部 static，模块之间只通过 <code>App</code> 共享态通信；
+    增/删 = 增/删一个文件 + <code>g_modules[]</code> 一行（+ 可选链接库）。</span>
+  </div>
+</section>
+
+<section id="modules">
+  <h2>模块清单</h2>
+  <div class="card">
+    <table>
+      <tr><th>模块</th><th>层</th><th>职责</th><th>依赖</th></tr>
+      <tr><td><code>math3d</code></td><td>纯逻辑</td><td>v3 向量 / hand-rolled lookAt 视图矩阵</td><td>libm</td></tr>
+      <tr><td><code>camera</code></td><td>纯逻辑</td><td>4 固定相机 + 自由视角（yaw/pitch/eye）</td><td>math3d</td></tr>
+      <tr><td><code>eventlog</code></td><td>纯逻辑</td><td>事件环形缓冲（带时间戳）</td><td>无</td></tr>
+      <tr><td><code>renderer</code></td><td>IO</td><td>SDL 窗口 + GL 2D 覆盖层（quad 批处理）</td><td>SDL2 / GL / atlas</td></tr>
+      <tr><td><code>scene</code></td><td>IO</td><td>固定功能 3D 场景（轴 / 方块 / 锥桶）</td><td>camera / GL</td></tr>
+      <tr><td><code>metrics</code></td><td>IO</td><td>CPU / RAM / GPU / FPS 指标</td><td>WinAPI / PDH</td></tr>
+      <tr><td><code>ui</code></td><td>IO</td><td>microui 面板 + 状态栏 + 输入路由</td><td>renderer / metrics / eventlog / camera</td></tr>
+      <tr><td><code>main</code></td><td>组合根</td><td>事件循环 + <code>g_modules[]</code> 注册表编排</td><td>全部</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="diagrams">
+  <h2>架构图（PlantUML）</h2>
+
+  <figure>
+    <img src="../../diagrams/3d/01_architecture.svg" alt="模块化架构总览">
+    <figcaption>01 · 模块化架构总览：纯逻辑层 / IO 层 / 组合根</figcaption>
+  </figure>
+  <details><summary>01_architecture.puml 源文件</summary><pre>{{PUML_01_ARCHITECTURE}}</pre></details>
+
+  <figure>
+    <img src="../../diagrams/3d/02_frame_flow.svg" alt="帧数据流">
+    <figcaption>02 · 帧数据流：init → 事件循环 → step → render → present</figcaption>
+  </figure>
+  <details><summary>02_frame_flow.puml 源文件</summary><pre>{{PUML_02_FRAME_FLOW}}</pre></details>
+
+  <figure>
+    <img src="../../diagrams/3d/03_runtime_lifecycle.svg" alt="运行时生命周期">
+    <figcaption>03 · 运行时生命周期（注册表驱动）</figcaption>
+  </figure>
+  <details><summary>03_runtime_lifecycle.puml 源文件</summary><pre>{{PUML_03_RUNTIME_LIFECYCLE}}</pre></details>
+
+  <figure>
+    <img src="../../diagrams/3d/04_add_remove_module.svg" alt="增删模块">
+    <figcaption>04 · 增 / 删 / 替换模块的最小改动（10 分钟原则）</figcaption>
+  </figure>
+  <details><summary>04_add_remove_module.puml 源文件</summary><pre>{{PUML_04_ADD_REMOVE_MODULE}}</pre></details>
+
+  <figure>
+    <img src="../../diagrams/3d/05_testing.svg" alt="测试与性能度量">
+    <figcaption>05 · 测试与性能度量（UT + 微基准）</figcaption>
+  </figure>
+  <details><summary>05_testing.puml 源文件</summary><pre>{{PUML_05_TESTING}}</pre></details>
+</section>
+
+<section id="requirements">
+  <h2>需求</h2>
+  <div class="card">
+    <table>
+      <tr><th>编号</th><th>需求</th><th>模块</th><th>状态</th></tr>
+      <tr><td>FR-1</td><td>3D 场景：旋转立方体 + 锥桶 + RGB 坐标轴</td><td>scene</td><td class="ok">✅</td></tr>
+      <tr><td>FR-2</td><td>相机切换：透视 / 顶视 / 前视 / 侧视</td><td>camera / ui</td><td class="ok">✅</td></tr>
+      <tr><td>FR-3</td><td>自由视角：点 3D 区锁定，WASD 移动、鼠标转头、ESC 解锁</td><td>camera / main</td><td class="ok">✅</td></tr>
+      <tr><td>FR-4</td><td>转速滑条、坐标轴开关</td><td>ui</td><td class="ok">✅</td></tr>
+      <tr><td>FR-5</td><td>状态栏：FPS / CPU / DDR 总量 / 本程序内存 / GPU</td><td>metrics / ui</td><td class="ok">✅</td></tr>
+      <tr><td>FR-6</td><td>事件历史栏（相机 / 锁定 / 转速 / 坐标轴）</td><td>eventlog / ui</td><td class="ok">✅</td></tr>
+      <tr><td>FR-7</td><td>模块化架构：可整体增删 / 替换 / 改写</td><td>module.h / main</td><td class="ok">✅</td></tr>
+      <tr><td>FR-8</td><td>UT + 微基准（鲁棒性 + 性能指标）</td><td>tests/3d</td><td class="ok">✅</td></tr>
+      <tr><td>FR-9</td><td>架构 / 需求 / 性能 / 测试 Web 文档页</td><td>docs/3d</td><td class="ok">✅</td></tr>
+    </table>
+    <p class="dim">完整台账（含非功能需求与验收口径）：<a class="cta" href="requirements.md">requirements.md</a></p>
+  </div>
+</section>
+
+<section id="perf">
+  <h2>性能指标</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>运行时状态栏（实时）</h3>
+      <table>
+        <tr><th>指标</th><th>来源</th></tr>
+        <tr><td>FPS</td><td>帧间 dt 平滑</td></tr>
+        <tr><td>CPU 占用</td><td><code>GetSystemTimes</code> 差值</td></tr>
+        <tr><td>DDR 总量</td><td><code>GlobalMemoryStatusEx</code></td></tr>
+        <tr><td>本程序内存</td><td><code>GetProcessMemoryInfo</code></td></tr>
+        <tr><td>GPU 使用率</td><td>PDH <code>GPU Engine</code> 计数器（不可用则 N/A）</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>微基准（本机实测，见下方 output）</h3>
+      <table>
+        <tr><th>对象</th><th>吞吐</th><th>单次</th></tr>
+        <tr><td><code>mat_lookat</code></td><td>~11.7 M ops/s</td><td>~85 ns</td></tr>
+        <tr><td><code>cam_fly</code></td><td>~43.5 M ops/s</td><td>~23 ns</td></tr>
+        <tr><td><code>evlog_push</code></td><td>~2.2 M ops/s</td><td>~455 ns</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="run">
+  <h2>运行与测试</h2>
+  <div class="card">
+    <h3>编译与运行</h3>
+    <pre>python scripts/build.py 3d          # 编译 3D demo（模块化）
+./bin/microui_3d_demo.exe            # 运行：ESC 退出锁定，关窗退出</pre>
+    <h3>单元测试 + 微基准（产出下方 output）</h3>
+    <pre>python scripts/build.py test        # 编译 + 运行 UT，写 tests/3d/output.txt
+python scripts/render_diagrams.py    # 渲染 diagrams/**/*.puml -> svg
+python scripts/build_site_3d.py      # 从模板生成本页 docs/3d/index.html</pre>
+  </div>
+
+  <h3>测试输出（tests/3d/output.txt）</h3>
+  <pre>{{TEST_OUTPUT}}</pre>
+</section>
+
+</main>
+</body>
+</html>

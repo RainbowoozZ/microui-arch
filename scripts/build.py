@@ -5,6 +5,7 @@ Produces:
     bin/microui_demo.exe      -- SDL2 + OpenGL GUI demo (needs SDL2)
     bin/microui_headless.exe  -- zero-dependency ANSI C runner
     bin/microui_3d_demo.exe   -- 3D scene (cube/cone/axes) + microui overlay (needs SDL2)
+    bin/microui_3d_test.exe   -- 3D unit tests + micro-benchmarks (no SDL2)
 
 Toolchain discovery (Windows):
   * GCC   : $CC, else D:/msys64/ucrt64/bin/gcc.exe, else `gcc`.
@@ -17,6 +18,7 @@ Usage:
     python scripts/build.py demo       # build only the GUI demo
     python scripts/build.py headless   # build only the headless runner
     python scripts/build.py 3d         # build only the 3D demo
+    python scripts/build.py test       # build + run the 3D unit tests & benchmarks
 """
 
 from __future__ import annotations
@@ -39,9 +41,33 @@ HEADLESS_SRCS = [
     PROJECT_ROOT / "examples" / "headless" / "main.c",
     MICROUI / "src" / "microui.c",
 ]
+
+EXAMPLES_3D = PROJECT_ROOT / "examples" / "3d"
+TESTS_3D = PROJECT_ROOT / "tests" / "3d"
+
+# The 3D demo is modular: one file per concern, stitched by main.c's registry.
+# Add/remove a module = add/remove its file here + one g_modules[] row in main.c.
 DEMO3D_SRCS = [
-    PROJECT_ROOT / "examples" / "3d" / "main.c",
+    EXAMPLES_3D / "main.c",
+    EXAMPLES_3D / "renderer.c",
+    EXAMPLES_3D / "scene.c",
+    EXAMPLES_3D / "camera.c",
+    EXAMPLES_3D / "math3d.c",
+    EXAMPLES_3D / "eventlog.c",
+    EXAMPLES_3D / "metrics.c",
+    EXAMPLES_3D / "ui.c",
     MICROUI / "src" / "microui.c",
+]
+
+# Pure modules (no SDL/GL/Windows) + the dependency-free test harness.
+TEST3D_SRCS = [
+    TESTS_3D / "test_runner.c",
+    TESTS_3D / "test_math3d.c",
+    TESTS_3D / "test_camera.c",
+    TESTS_3D / "test_eventlog.c",
+    EXAMPLES_3D / "math3d.c",
+    EXAMPLES_3D / "camera.c",
+    EXAMPLES_3D / "eventlog.c",
 ]
 
 GCC_CANDIDATES = [
@@ -153,6 +179,24 @@ def build_3d(gcc: Path, sdl: Path, env):
     return True
 
 
+def build_test(gcc: Path, env):
+    """Build + run the dependency-free 3D unit tests, capture output."""
+    BIN.mkdir(parents=True, exist_ok=True)
+    exe = BIN / "microui_3d_test.exe"
+    cmd = [gcc, "-I", EXAMPLES_3D, "-I", TESTS_3D,
+           "-Wall", "-Wextra", "-std=c11",
+           *TEST3D_SRCS, "-lm", "-o", exe]
+    if not run([str(x) for x in cmd], env):
+        return False
+    proc = subprocess.run([str(exe)], capture_output=True, text=True)
+    combined = (proc.stdout or "") + (proc.stderr or "")
+    out = TESTS_3D / "output.txt"
+    out.write_text(combined, encoding="utf-8")
+    print(combined.strip())
+    print(f"[done] test output -> {out}")
+    return proc.returncode == 0
+
+
 def main() -> int:
     import os
 
@@ -183,6 +227,9 @@ def main() -> int:
         else:
             print(f"[build] 3d demo (SDL2 from {sdl})")
             ok = build_3d(gcc, sdl, env) and ok
+    if target in ("all", "test"):
+        print("[build] 3d unit tests")
+        ok = build_test(gcc, env) and ok
 
     print("[done] build " + ("succeeded" if ok else "failed"))
     return 0 if ok else 1

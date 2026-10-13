@@ -85,7 +85,7 @@ def main() -> int:
     args = parser.parse_args()
 
     jar = find_jar(args.jar)
-    puml_files = sorted(DIAGRAMS_DIR.glob("*.puml"))
+    puml_files = sorted(DIAGRAMS_DIR.rglob("*.puml"))
     if not puml_files:
         print(f"[error] no .puml files in {DIAGRAMS_DIR}", file=sys.stderr)
         return 1
@@ -93,8 +93,10 @@ def main() -> int:
     print(f"[render] plantuml.jar = {jar}")
     ok, fail = 0, 0
     for puml in puml_files:
-        print(f"[render] {puml.name} ...")
-        if render_one(java_exe(), jar, puml, DIAGRAMS_DIR):
+        rel = puml.relative_to(DIAGRAMS_DIR)
+        print(f"[render] {rel} ...")
+        # render into the same directory as the source (diagrams/**/*.svg)
+        if render_one(java_exe(), jar, puml, puml.parent):
             ok += 1
         else:
             fail += 1

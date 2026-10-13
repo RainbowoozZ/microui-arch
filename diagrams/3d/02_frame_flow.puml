@@ -1,0 +1,33 @@
+@startuml 02_frame_flow
+!theme plain
+title 帧数据流：init → 事件循环 → step → render → present
+
+actor 用户 as user
+participant "main" as main
+participant "metrics" as met
+participant "ui" as ui
+participant "scene" as scn
+participant "renderer" as ren
+
+== 启动 ==
+main -> ren : init (窗口 + GL + 字体图集)
+main -> met : init (打开 PDH GPU 计数器)
+main -> ui  : init (挂 microui 字体回调)
+main -> ui  : 记录 "started / camera -> ..."
+
+loop 每一帧
+  user -> main : SDL 事件 (键鼠 / 窗口)
+  alt 鼠标在 3D 区域按下
+    main -> main : 进入自由视角 (捕获鼠标)
+  else 面板内
+    main -> ui : mouse down / motion / up
+  end
+  main -> main : dt / 立方体累计旋转 / WASD 移动
+  main -> met : step(dt)  (FPS + 节流采样 CPU/RAM/GPU)
+  main -> ui  : build (mu_begin / 面板 / 检测事件 / mu_end)
+  main -> scn : render (清屏 + 视图矩阵 + 画 3D)
+  main -> ui  : draw (microui 命令 -> 2D 批次 + 状态栏)
+  main -> ren : flush (绘制 2D 批次)
+  main -> ren : present (交换缓冲)
+end
+@enduml

@@ -1,0 +1,28 @@
+@startuml 05_testing
+!theme plain
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #556677
+skinparam component {
+  BackgroundColor #EEF3FA
+  BorderColor #2C5F8A
+}
+
+title 测试与性能度量（UT + 微基准）
+
+component "纯逻辑模块 (math3d / camera / eventlog)" as pure
+component "test_runner + T_CHECK 断言" as harness
+component "bin/microui_3d_test.exe" as exe
+component "tests/3d/output.txt" as out
+component "性能指标 (ops/s)" as perf
+
+pure --> harness : 零依赖直链
+harness --> exe : gcc -std=c11
+exe --> out : 重定向 stdout + stderr
+exe --> perf : mat_lookat / cam_fly / evlog_push 微基准
+
+note bottom of out
+  结果可被 docs/3d 页面引用，
+  测试发起命令也收录在同页。
+end note
+@enduml

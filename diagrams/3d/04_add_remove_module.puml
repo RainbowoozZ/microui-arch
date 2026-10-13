@@ -1,0 +1,31 @@
+@startuml 04_add_remove_module
+!theme plain
+title 增 / 删一个模块的最小改动（可替换 / 可扩展 / 可改写）
+
+start
+:想要 新增 / 删除 / 替换 一个模块;
+
+switch (操作)
+case (新增)
+  :写 feat.c / .h（自有状态全部 static）;
+  :纯逻辑 → 补 tests/3d/test_feat.c;
+  :g_modules[] 追加一行;
+  :（可选）build.py 加专属链接库;
+case (删除)
+  :删 feat.c / .h;
+  :删 g_modules[] 那一行;
+  :build.py 去掉专属链接库;
+case (替换 / 改写)
+  :仅改 feat.c 内部实现;
+  :对外接口 (feat.h) 保持不变;
+endswitch
+
+:git 提交 + 重编译 + 跑 UT / 冒烟;
+stop
+
+note right
+  关键约束：模块之间能耦合的唯一通道是 App。
+  因此"删除一个模块"不触及其他任何模块
+  —— 这就是"需求 2 天 / 删除 10 分钟"的由来。
+end note
+@enduml
