@@ -16,6 +16,7 @@ GUI 库，~1100 行 ANSI C），用 **PlantUML** 画出它的<b>软件架构 / �
 | 🔧 渲染 puml→svg | [`scripts/render_diagrams.py`](scripts/render_diagrams.py) |
 | 🔧 生成 Web 页 | [`scripts/build_site.py`](scripts/build_site.py) |
 | ▶️ 无头运行器（零依赖） | [`examples/headless/main.c`](examples/headless/main.c) |
+| 🧊 3D demo（方块/锥桶/坐标系 + 可切换摄像头） | [`examples/3d/main.c`](examples/3d/main.c) |
 
 ## 快速开始
 
@@ -33,7 +34,12 @@ python scripts/build.py
 # 4. 运行
 ./bin/microui_demo.exe        # SDL2 + OpenGL 图形界面 demo
 ./bin/microui_headless.exe    # 无头运行器：打印命令列表 + 演示按钮点击
+./bin/microui_3d_demo.exe     # 3D：旋转方块 + 锥桶 + RGB 坐标系，microui 面板切摄像头
 ```
+
+> 补充：`python scripts/build.py 3d` 只编译 3D demo。它是**固定功能管线（立即模式）**
+> 直接画 3D（`glBegin/glEnd`），microui 只负责 2D 覆盖层面板（切摄像头 / 转速滑条 /
+> 坐标轴开关）。没用现代 GL/GLSL，也没有第三方数学库（`lookAt` 手写）。
 
 > 说明：`microui_demo.exe` 依赖 `bin/SDL2.dll`（build.py 会自动复制）。核心库
 > `microui/src/microui.c` 是**纯 ANSI C**，无任何第三方依赖。
@@ -64,6 +70,7 @@ python scripts/build_site.py        # 从模板 + puml 源生成 docs/index.html
 cc_xyz_project/
 ├── microui/                  # 上游源码（rxi microui v2.01）
 ├── examples/headless/        # 零依赖无头运行器 + 运行输出
+├── examples/3d/              # 3D demo（固定功能管线 + microui 覆盖层）
 ├── scripts/                  # fetch / build / render / build_site
 ├── diagrams/                 # *.puml（源）+ *.svg（渲染结果）
 ├── docs/                     # index.html（Web 展示）+ 模板

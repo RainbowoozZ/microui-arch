@@ -4,6 +4,7 @@
 Produces:
     bin/microui_demo.exe      -- SDL2 + OpenGL GUI demo (needs SDL2)
     bin/microui_headless.exe  -- zero-dependency ANSI C runner
+    bin/microui_3d_demo.exe   -- 3D scene (cube/cone/axes) + microui overlay (needs SDL2)
 
 Toolchain discovery (Windows):
   * GCC   : $CC, else D:/msys64/ucrt64/bin/gcc.exe, else `gcc`.
@@ -12,9 +13,10 @@ Toolchain discovery (Windows):
             MSYS2 UCRT64 installation at D:/msys64/ucrt64.
 
 Usage:
-    python scripts/build.py            # build both
+    python scripts/build.py            # build all
     python scripts/build.py demo       # build only the GUI demo
     python scripts/build.py headless   # build only the headless runner
+    python scripts/build.py 3d         # build only the 3D demo
 """
 
 from __future__ import annotations
@@ -35,6 +37,10 @@ DEMO_SRCS = [
 ]
 HEADLESS_SRCS = [
     PROJECT_ROOT / "examples" / "headless" / "main.c",
+    MICROUI / "src" / "microui.c",
+]
+DEMO3D_SRCS = [
+    PROJECT_ROOT / "examples" / "3d" / "main.c",
     MICROUI / "src" / "microui.c",
 ]
 
@@ -125,6 +131,27 @@ def build_headless(gcc: Path, env):
     return run([str(x) for x in cmd], env)
 
 
+def build_3d(gcc: Path, sdl: Path, env):
+    BIN.mkdir(parents=True, exist_ok=True)
+    # needs microui demo dir too for atlas.inl (font/icon glyph atlas)
+    inc = ["-I", MICROUI / "src", "-I", MICROUI / "demo"]
+    for d in sdl_include_dirs(sdl):
+        inc += ["-I", d]
+    lib = []
+    for d in sdl_lib_dirs(sdl):
+        lib += ["-L", d]
+    cmd = [gcc, *inc, *lib, *DEMO3D_SRCS,
+           "-lmingw32", "-lSDL2main", "-lSDL2", "-lopengl32",
+           "-o", BIN / "microui_3d_demo.exe"]
+    if not run([str(x) for x in cmd], env):
+        return False
+    dll = sdl_dll(sdl)
+    if dll:
+        shutil.copy2(dll, BIN / "SDL2.dll")
+        print(f"[done] copied runtime {dll.name} -> {BIN}")
+    return True
+
+
 def main() -> int:
     import os
 
@@ -147,6 +174,14 @@ def main() -> int:
     if target in ("all", "headless"):
         print("[build] headless runner")
         ok = build_headless(gcc, env) and ok
+    if target in ("all", "3d"):
+        if not sdl:
+            print("[error] SDL2 dev package not found. Run scripts/fetch_sdl.py "
+                  "or `pacman -S mingw-w64-ucrt-x86_64-SDL2`.", file=sys.stderr)
+            ok = False
+        else:
+            print(f"[build] 3d demo (SDL2 from {sdl})")
+            ok = build_3d(gcc, sdl, env) and ok
 
     print("[done] build " + ("succeeded" if ok else "failed"))
     return 0 if ok else 1
