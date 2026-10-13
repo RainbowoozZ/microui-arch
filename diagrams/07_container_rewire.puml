@@ -1,0 +1,51 @@
+@startuml 07_container_rewire
+' ============================================================================
+'  图 7 —— 容器 head/tail JUMP 重连：零拷贝按 z 序重排
+'  每个根容器(窗口/弹出)的命令块被 head JUMP 与 tail JUMP 包起来，
+'  mu_end 按 zindex 排序后**重写跳转目标**，使遍历顺序 = 绘制顺序。
+' ============================================================================
+title 容器 head/tail JUMP 重连（零拷贝按 z 序重排）
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam rectangle {
+  RoundCorner 6
+}
+
+rectangle "command_list（固定 256KB 字节缓冲区，命令变长）" as BUF #F8F8F8 {
+  rectangle "Head\nJUMP" as Ah
+  rectangle "窗口A 命令\nRECT/TEXT..." as Ab
+  rectangle "Tail\nJUMP" as At
+  rectangle "Head\nJUMP" as Bh
+  rectangle "窗口B 命令..." as Bb
+  rectangle "Tail\nJUMP" as Bt
+  rectangle "Head\nJUMP" as Ch
+  rectangle "窗口C 命令..." as Cb
+  rectangle "Tail\nJUMP" as Ct
+  rectangle "end" as EN
+}
+
+Ah -[hidden]right- Ab
+Ab -[hidden]right- At
+At -[hidden]right- Bh
+Bh -[hidden]right- Bb
+Bb -[hidden]right- Bt
+Bt -[hidden]right- Ch
+Ch -[hidden]right- Cb
+Cb -[hidden]right- Ct
+Ct -[hidden]right- EN
+
+Ah .down.> Ab : head->dst = body(跳过头命令)
+At .down.> Bh : tail->dst = 下一个容器 body
+Bt .down.> Ch : tail->dst = 下一个容器 body
+Ct .down.> EN : 末容器 tail->dst = end
+
+note bottom of BUF
+  • 构建时命令按**调用顺序**追加（A→B→C），但绘制要按**zindex 顺序**（C 在顶层，最后画）。
+  • mu_end 对 root_list 按 zindex 排序，然后**只重写 JUMP 的 dst 指针**，
+    就得到了一条按绘制顺序串起来的跳转链 —— 全程不移动任何字节（零拷贝）。
+  • head 的默认值是「跳过自身整块」：一个块只有被显式重连才进入渲染，
+    关闭的窗口下一帧直接不重建（mu_begin_window 返回 0），自然消失。
+end note
+
+@enduml

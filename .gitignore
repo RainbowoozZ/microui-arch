@@ -1,0 +1,19 @@
+# build artifacts
+bin/
+*.exe
+*.dll
+*.o
+*.a
+
+# downloaded third-party deps
+third_party/
+
+# python
+__pycache__/
+*.pyc
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

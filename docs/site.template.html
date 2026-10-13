@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>microui 架构解析 · 即时代模式 GUI 库</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --accent: #0f766e;
+    --accent-2: #2563eb;
+    --border: #e5e7eb;
+    --code-bg: #0f172a;
+    --code-ink: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC",
+                 "Noto Sans CJK SC", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.7;
+    font-size: 16px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ---------- layout ---------- */
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header.hero {
+    background: linear-gradient(135deg, #0f172a 0%, #134e4a 60%, #0f766e 100%);
+    color: #fff; padding: 64px 24px 56px;
+  }
+  header.hero .wrap { max-width: 1120px; margin: 0 auto; }
+  .hero h1 { margin: 0 0 12px; font-size: 40px; letter-spacing: .5px; }
+  .hero p.sub { margin: 0 0 20px; font-size: 18px; color: #cbd5e1; max-width: 760px; }
+  .hero .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hero .badge {
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22);
+    padding: 4px 12px; border-radius: 999px; font-size: 13px; color: #e2e8f0;
+  }
+
+  nav.toc {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(15,23,42,.95); backdrop-filter: blur(6px);
+    border-bottom: 1px solid rgba(255,255,255,.1);
+  }
+  nav.toc .wrap { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 8px; padding-bottom: 8px; }
+  nav.toc a { color: #cbd5e1; font-size: 13px; padding: 4px 10px; border-radius: 6px; }
+  nav.toc a:hover { background: rgba(255,255,255,.1); text-decoration: none; }
+
+  main { padding: 32px 0 80px; }
+  section { margin-bottom: 56px; }
+  h2 {
+    font-size: 26px; margin: 0 0 8px; padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+  }
+  h2 .num {
+    display: inline-block; width: 34px; height: 34px; line-height: 34px;
+    text-align: center; background: var(--accent); color: #fff;
+    border-radius: 8px; font-size: 17px; margin-right: 10px;
+  }
+  h3 { font-size: 19px; margin: 0 0 8px; color: var(--accent-2); }
+  .lead { color: var(--muted); font-size: 15px; margin: 0 0 16px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin: 18px 0;
+    box-shadow: 0 1px 2px rgba(15,23,42,.05);
+  }
+  .figure {
+    background: #fff; border: 1px solid var(--border); border-radius: 12px;
+    margin: 18px 0; padding: 12px; overflow-x: auto;
+  }
+  .figure img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .figcap { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
+
+  details.puml { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  details.puml summary { cursor: pointer; color: var(--accent-2); font-size: 14px; user-select: none; }
+  pre {
+    background: var(--code-bg); color: var(--code-ink);
+    padding: 16px 18px; border-radius: 10px; overflow-x: auto;
+    font-size: 13.5px; line-height: 1.55;
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  }
+  pre.diagram-src { white-space: pre; }
+
+  ul.features { margin: 8px 0; padding-left: 22px; }
+  ul.features li { margin: 6px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; text-align: center;
+  }
+  .stat b { display: block; font-size: 24px; color: var(--accent); }
+  .stat span { color: var(--muted); font-size: 13px; }
+
+  table.files { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.files th, table.files td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  table.files th { color: var(--muted); font-weight: 600; }
+  code.inline {
+    background: #eef2f6; color: #0f766e; padding: 1px 6px; border-radius: 5px;
+    font-size: 13.5px; font-family: "Cascadia Code", Consolas, monospace;
+  }
+  .term { background: #0b1220; color: #d1fae5; }
+  .foot { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+  @media (max-width: 720px) {
+    .hero h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>microui 架构解析</h1>
+    <p class="sub">
+      一个只有 ~1100 行 ANSI C 的<b>即时代模式（immediate-mode）GUI 库</b>。
+      本页用 7 张 PlantUML 图，讲清楚它的<b>软件架构</b>、<b>运行机制</b>与<b>内部实现</b>，
+      并附可运行的构建步骤与真实运行输出。
+    </p>
+    <div class="badges">
+      <span class="badge">v2.01</span>
+      <span class="badge">~1100 sloc ANSI C</span>
+      <span class="badge">MIT License</span>
+      <span class="badge">零动态内存分配</span>
+      <span class="badge">源仓库 RainbowoozZ/microui</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#overview">项目概览</a>
+    <a href="#run">构建与运行</a>
+    <a href="#d1">架构总览</a>
+    <a href="#d2">帧生命周期</a>
+    <a href="#d3">数据结构</a>
+    <a href="#d4">命令列表</a>
+    <a href="#d5">布局系统</a>
+    <a href="#d6">渲染管线</a>
+    <a href="#d7">容器跳转</a>
+    <a href="#code">源码导读</a>
+    <a href="#files">文件结构</a>
+  </div>
+</nav>
+
+<main>
+<div class="wrap">
+
+  <!-- ============ 项目概览 ============ -->
+  <section id="overview">
+    <h2><span class="num">0</span>项目概览</h2>
+    <p class="lead">
+      <b>microui</b> 是 rxi 编写的极简即时代模式 UI 库（本项目来自 RainbowoozZ/microui 分支）。
+      与传统的「保留模式」（retained-mode）GUI 不同，它<b>不保留控件对象树</b>：
+      每帧都由应用重新描述一遍整个界面，库只负责布局、交互判定，并把结果序列化成
+      一串<b>绘制命令</b>，由用户自己的渲染后端画出来。
+    </p>
+    <div class="grid">
+      <div class="stat"><b>~1100</b><span>行 ANSI C 源码</span></div>
+      <div class="stat"><b>256 KB</b><span>定长命令缓冲区</span></div>
+      <div class="stat"><b>6</b><span>个定长状态栈</span></div>
+      <div class="stat"><b>10+</b><span>内置控件</span></div>
+      <div class="stat"><b>0</b><span>堆内存分配</span></div>
+      <div class="stat"><b>5</b><span>种绘制命令</span></div>
+    </div>
+    <div class="card">
+      <h3>核心特点</h3>
+      <ul class="features">
+        <li><b>即时代模式</b>：每个控件都是一次函数调用，返回 <code class="inline">MU_RES_*</code> 结果位；无创建/销毁。</li>
+        <li><b>定长内存区域</b>：所有队列/栈/池都是内联数组，<b>完全不 malloc</b>，天然适合嵌入式。</li>
+        <li><b>渲染无关</b>：库不调用任何 GPU/OS 函数，只产生命令，后端任意（OpenGL / DirectX / 软件光栅化…）。</li>
+        <li><b>简单布局</b>：行 / 列 + 负宽度拉伸；控件易扩展。</li>
+        <li><b>零拷贝窗口重排</b>：用 JUMP 命令按 z 序串起窗口，不搬动字节即可改变绘制顺序、关窗即跳过。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ 构建与运行 ============ -->
+  <section id="run">
+    <h2><span class="num">1</span>构建与运行</h2>
+    <p class="lead">仓库里带了一个 SDL2 + OpenGL 的桌面 demo，以及一个无需任何依赖的「无头」运行器。</p>
+
+    <div class="card">
+      <h3>1. 拉取代码（Python）</h3>
+      <pre>python scripts/fetch_repo.py      # 克隆 microui 到 ./microui</pre>
+      <h3>2. 下载 SDL2 开发库（Python）</h3>
+      <pre>python scripts/fetch_sdl.py       # 从 GitHub releases 拉 SDL2-devel-*-mingw.zip -> third_party/</pre>
+      <h3>3. 编译 GUI demo（依赖 SDL2）</h3>
+      <pre># demo/build.sh 的逻辑等价为：
+gcc -I microui/src microui/demo/main.c microui/demo/renderer.c microui/src/microui.c \
+    -lmingw32 -lSDL2main -lSDL2 -lopengl32 -o bin/microui_demo.exe</pre>
+      <h3>4. 编译无头运行器（纯 ANSI C，零依赖）</h3>
+      <pre>gcc -I microui/src examples/headless/main.c microui/src/microui.c -o bin/microui_headless.exe
+./bin/microui_headless.exe</pre>
+    </div>
+
+    <div class="card">
+      <h3>真实运行输出（无头运行器）</h3>
+      <p class="lead">这段输出证明库「真的在跑」：第一帧把窗口里所有控件翻译成了 48 条绘制命令，
+      后三帧演示了按钮点击（hover→focus 两帧解析后触发 <code class="inline">MU_RES_SUBMIT</code>）。</p>
+      <pre class="term">{{HEADLESS_OUTPUT}}</pre>
+    </div>
+  </section>
+
+  <!-- ============ 1 架构总览 ============ -->
+  <section id="d1">
+    <h2><span class="num">2</span>软件架构总览</h2>
+    <p class="lead">
+      整体分三层：<b>平台输入层</b>把事件喂给 <b>microui 核心</b>，核心每帧重建 UI 并产出<b>命令列表</b>，
+      最终由用户提供的<b>渲染后端</b>解释命令。库本身<b>不渲染、不分配堆内存</b>。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/01_architecture.svg" alt="软件架构总览">
+      <div class="figcap">图 1 · 软件架构总览（点击查看大图可缩放）</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">{{PUML_01_architecture}}</pre>
+    </details>
+  </section>
+
+  <!-- ============ 2 帧生命周期 ============ -->
+  <section id="d2">
+    <h2><span class="num">3</span>帧生命周期 / 主循环机制</h2>
+    <p class="lead">
+      每帧固定五步：<b>采集输入 → mu_begin 重置 → 重建 UI 生成命令 → mu_end 收尾 → 遍历命令渲染</b>。
+      <code class="inline">hover_root</code> 采用「延迟一帧」的传递，这是理解点击时序的关键。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/02_frame_lifecycle.svg" alt="帧生命周期">
+      <div class="figcap">图 2 · 帧生命周期与主循环机制</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">{{PUML_02_frame_lifecycle}}</pre>
+    </details>
+  </section>
+
+  <!-- ============ 3 数据结构 ============ -->
+  <section id="d3">
+    <h2><span class="num">4</span>核心数据结构</h2>
+    <p class="lead">
+      <code class="inline">mu_Context</code> 是唯一的状态中心：6 个定长栈 + 2 个保留状态池 + 输入状态 + 回调。
+      理解它的内存布局，就理解了「零动态分配」「关闭即跳过」两个设计到底怎么实现。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/03_datastructures.svg" alt="核心数据结构">
+      <div class="figcap">图 3 · mu_Context 内存布局</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">{{PUML_03_datastructures}}</pre>
+    </details>
+  </section>
+
+  <!-- ============ 4 命令列表 ============ -->
+  <section id="d4">
+    <h2><span class="num">5</span>命令列表机制</h2>
+    <p class="lead">
+      命令是<b>变长结构</b>（<code class="inline">type + size</code>），紧凑排列在 256KB 缓冲区里。
+      <code class="inline">JUMP</code> 是内部控制命令：<code class="inline">mu_next_command()</code>
+      遇到它就直接跳转到目标地址，于是<b>渲染器永远看不到 JUMP</b>，只收到 RECT/TEXT/ICON/CLIP。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/04_command_list.svg" alt="命令列表遍历">
+      <div class="figcap">图 4 · 命令列表遍历与 JUMP 跳过机制</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">{{PUML_04_command_list}}</pre>
+    </details>
+  </section>
+
+  <!-- ============ 5 布局系统 ============ -->
+  <section id="d5">
+    <h2><span class="num">6</span>布局系统</h2>
+    <p class="lead">
+      核心是「行」（row）与「列」（column）。宽度为正=绝对值、为 0=用 style 尺寸、<b>为负=相对 body 右缘拉伸</b>。
+      控件通过 <code class="inline">mu_layout_next()</code> 取下一个定位矩形并推进布局游标。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/05_layout_system.svg" alt="布局系统">
+      <div class="figcap">图 5 · 行 / 列布局与负宽度拉伸</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">{{PUML_05_layout_system}}</pre>
+    </details>
+  </section>
+
+  <!-- ============ 6 渲染管线 ============ -->
+  <section id="d6">
+    <h2><span class="num">7</span>渲染管线</h2>
+    <p class="lead">
+      以 <code class="inline">mu_button_ex()</code> 为例走完一次控件的完整生命周期：
+      <b>FNV-1a 生成 ID → 布局定位 → hover/focus 状态机 → 处理点击 → 生成绘制命令 → 返回结果位</b>。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/06_rendering_pipeline.svg" alt="渲染管线">
+      <div class="figcap">图 6 · 单个控件的渲染管线</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">{{PUML_06_rendering_pipeline}}</pre>
+    </details>
+  </section>
+
+  <!-- ============ 7 容器跳转 ============ -->
+  <section id="d7">
+    <h2><span class="num">8</span>容器 head/tail JUMP 重连</h2>
+    <p class="lead">
+      每个根容器（窗口/弹出）的命令块被一对 <code class="inline">JUMP</code> 包住。
+      <code class="inline">mu_end()</code> 按 <b>zindex</b> 排序后只<b>重写 JUMP 的目标指针</b>，
+      就得到了一条按绘制顺序串起来的链——<b>零拷贝按 z 序重排</b>，关窗即跳过。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/07_container_rewire.svg" alt="容器跳转重连">
+      <div class="figcap">图 7 · 容器 head/tail JUMP 重连</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">{{PUML_07_container_rewire}}</pre>
+    </details>
+  </section>
+
+  <!-- ============ 源码导读 ============ -->
+  <section id="code">
+    <h2><span class="num">9</span>关键源码导读</h2>
+    <p class="lead">几张图串起来的关键实现，都能对应到具体代码行。</p>
+
+    <div class="card">
+      <h3>命令结构（变长命令）· microui.h:119-134</h3>
+      <pre>typedef struct { int type, size; } mu_BaseCommand;
+typedef struct { mu_BaseCommand base; void *dst; } mu_JumpCommand;
+typedef struct { mu_BaseCommand base; mu_Rect rect; mu_Color color; } mu_RectCommand;
+typedef struct { mu_BaseCommand base; mu_Font font; mu_Vec2 pos;
+                 mu_Color color; char str[1]; } mu_TextCommand;   // 柔性数组
+typedef union { int type; mu_BaseCommand base; mu_JumpCommand jump;
+                mu_ClipCommand clip; mu_RectCommand rect; mu_TextCommand text;
+                mu_IconCommand icon; } mu_Command;</pre>
+    </div>
+
+    <div class="card">
+      <h3>命令遍历（吞掉 JUMP）· microui.c:437-448</h3>
+      <pre>int mu_next_command(mu_Context *ctx, mu_Command **cmd) {
+  if (*cmd) *cmd = (mu_Command*) (((char*) *cmd) + (*cmd)->base.size); // 前进 size
+  else      *cmd = (mu_Command*) ctx->command_list.items;              // 首次从头
+  while ((char*) *cmd != ctx->command_list.items + ctx->command_list.idx) {
+    if ((*cmd)->type != MU_COMMAND_JUMP) return 1;   // 交给渲染器
+    *cmd = (*cmd)->jump.dst;                          // 内部 JUMP：直接跳
+  }
+  return 0;
+}</pre>
+    </div>
+
+    <div class="card">
+      <h3>布局推进（负宽度=拉伸）· microui.c:578-624</h3>
+      <pre>res.w = layout->items > 0 ? layout->widths[layout->item_index] : layout->size.x;
+if (res.w == 0) { res.w = style->size.x + style->padding * 2; }
+if (res.w <  0) { res.w += layout->body.w - res.x + 1; }         // 填满剩余宽度
+layout->position.x += res.w + style->spacing;                    // 推进游标
+layout->next_row = mu_max(layout->next_row, res.y + res.h + style->spacing);</pre>
+    </div>
+
+    <div class="card">
+      <h3>mu_end 重连 JUMP（z 序重排）· microui.c:189-209</h3>
+      <pre>n = ctx->root_list.idx;
+qsort(ctx->root_list.items, n, sizeof(mu_Container*), compare_zindex);  // 按 z 排序
+for (i = 0; i < n; i++) {
+  mu_Container *cnt = ctx->root_list.items[i];
+  if (i == 0) { cmd_list[0]->jump.dst = cnt->head + sizeof(mu_JumpCommand); }
+  else        { root_list[i-1]->tail->jump.dst = cnt->head + sizeof(mu_JumpCommand); }
+  if (i == n - 1) cnt->tail->jump.dst = cmd_list.items + cmd_list.idx;   // 末尾
+}</pre>
+    </div>
+  </section>
+
+  <!-- ============ 文件结构 ============ -->
+  <section id="files">
+    <h2><span class="num">10</span>文件结构</h2>
+    <table class="files">
+      <tr><th>路径</th><th>作用</th></tr>
+      <tr><td><code class="inline">microui/src/microui.h</code></td><td>公开 API、结构体定义（296 行）</td></tr>
+      <tr><td><code class="inline">microui/src/microui.c</code></td><td>核心实现（1208 行，唯一源文件）</td></tr>
+      <tr><td><code class="inline">microui/demo/main.c · renderer.c · renderer.h · atlas.inl</code></td><td>SDL2 + OpenGL 桌面 demo</td></tr>
+      <tr><td><code class="inline">microui/doc/usage.md</code></td><td>官方用法文档</td></tr>
+      <tr><td><code class="inline">examples/headless/main.c</code></td><td>零依赖无头运行器（本工程新增）</td></tr>
+      <tr><td><code class="inline">scripts/fetch_repo.py</code></td><td>拉取 microui 源码</td></tr>
+      <tr><td><code class="inline">scripts/fetch_sdl.py</code></td><td>拉取 SDL2 开发库</td></tr>
+      <tr><td><code class="inline">scripts/render_diagrams.py</code></td><td>puml → svg（含 CJK 编码修复）</td></tr>
+      <tr><td><code class="inline">scripts/build_site.py</code></td><td>从模板 + puml 生成本页面</td></tr>
+      <tr><td><code class="inline">diagrams/*.puml · *.svg</code></td><td>7 张架构图源文件与渲染结果</td></tr>
+    </table>
+  </section>
+
+</div>
+</main>
+
+<div class="foot">
+  由 <code class="inline">scripts/build_site.py</code> 从 <code class="inline">docs/site.template.html</code> 生成 ·
+  diagrams 由 <code class="inline">scripts/render_diagrams.py</code>（PlantUML）渲染 ·
+  microui © rxi, MIT License
+</div>
+
+</body>
+</html>

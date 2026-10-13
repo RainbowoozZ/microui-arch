@@ -1,0 +1,105 @@
+@startuml 03_datastructures
+' ============================================================================
+'  图 3 —— 核心数据结构
+'  mu_Context 内部的所有成员：回调、样式、6 个栈、2 个池、输入状态。
+' ============================================================================
+title microui 核心数据结构（mu_Context 内存布局）
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+class mu_Context <<核心状态机>> {
+  .. 回调 (由用户提供) ..
+  text_width(font,str,len) : int
+  text_height(font) : int
+  draw_frame(ctx,rect,colorid)
+  .. 样式 ..
+  _style : mu_Style
+  style : mu_Style*
+  .. 交互状态 ..
+  hover : mu_Id
+  focus : mu_Id
+  last_id : mu_Id
+  last_rect : mu_Rect
+  last_zindex : int
+  updated_focus : int
+  frame : int
+  .. 输入状态 ..
+  mouse_pos / mouse_delta / last_mouse_pos
+  mouse_down / mouse_pressed
+  key_down / key_pressed
+  scroll_delta
+  input_text[32]
+}
+
+class mu_Style <<样式>> {
+  font : mu_Font
+  size : mu_Vec2
+  padding / spacing / indent : int
+  title_height / scrollbar_size / thumb_size : int
+  colors[MU_COLOR_MAX] : mu_Color
+}
+
+class mu_Container <<窗口/面板>> {
+  head : mu_Command*  (入口 JUMP)
+  tail : mu_Command*  (出口 JUMP)
+  rect : mu_Rect
+  body : mu_Rect
+  content_size : mu_Vec2
+  scroll : mu_Vec2
+  zindex : int
+  open : int
+}
+
+class mu_Layout <<布局栈条目>> {
+  body : mu_Rect
+  next : mu_Rect
+  position / size / max : mu_Vec2
+  widths[MU_MAX_WIDTHS] : int
+  items : int
+  item_index : int
+  next_row : int
+  next_type : int
+  indent : int
+}
+
+class mu_Command <<命令联合体>> {
+  type : int   (JUMP/CLIP/RECT/TEXT/ICON)
+  base.size : int
+  jump / clip / rect / text / icon
+}
+
+class mu_PoolItem <<保留状态条目>> {
+  id : mu_Id
+  last_update : int (== frame)
+}
+
+class "mu_Stack<T>" as STK <<定长栈>> {
+  idx : int
+  items[T]  (内联数组, 不堆分配)
+}
+
+mu_Context *-- mu_Style : _style
+mu_Context *-- "6" STK : command_list / root_list\ncontainer_stack / clip_stack\nid_stack / layout_stack
+mu_Context *-- "containers[48]" mu_Container : 容器池
+mu_Context *-- "container_pool[48]" mu_PoolItem : 容器槽位
+mu_Context *-- "treenode_pool[48]" mu_PoolItem : 树节点展开态
+mu_Container o-- "2" mu_Command : head / tail
+mu_Layout --* mu_Context : layout_stack
+mu_Command .. mu_Container : 命令链
+
+note right of STK
+  所有缓冲都是**编译期定长数组**：
+  command_list 256KB, 其余 16~48 个槽位。
+  这就是「无需动态分配」的关键。
+end note
+
+note bottom of mu_PoolItem
+  池采用 MRU 策略：每帧 mu_pool_update 更新 last_update=frame，
+  mu_pool_init 挑 last_update 最小(最久未用)的槽位复用。
+  窗口关闭后其命令成为「孤儿」，靠 JUMP 跳过而非回收。
+end note
+
+@enduml

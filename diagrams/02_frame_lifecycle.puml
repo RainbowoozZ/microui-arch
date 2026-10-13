@@ -1,0 +1,49 @@
+@startuml 02_frame_lifecycle
+' ============================================================================
+'  图 2 —— 帧生命周期 / 主循环机制
+'  每一帧：采集输入 -> 重置 -> 重建 UI -> 收尾 -> 遍历命令渲染 -> 呈现
+' ============================================================================
+title microui 帧生命周期（主循环机制）
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+actor "用户 / OS 事件" as OS
+participant "应用 App\n(main loop)" as APP
+participant "microui 核心\n(mu_Context)" as CORE
+participant "渲染后端\n(SDL2 + OpenGL)" as REND
+
+== 帧开始：采集输入 ==
+OS -> CORE : mu_input_mousemove / mousedown / mouseup / scroll\n mu_input_keydown / input_text
+note right of CORE
+  输入函数仅**累积**状态到 ctx 字段
+  (mouse_pos, mouse_pressed, key_pressed...)
+end note
+
+== 帧开始：重置 ==
+APP -> CORE : mu_begin()
+CORE -> CORE : command_list.idx = 0, root_list.idx = 0\nhover_root = next_hover_root (延迟一帧)\n计算 mouse_delta, frame++
+
+== 重建 UI：生成命令 ==
+loop 每个窗口 / 每个控件
+  APP -> CORE : mu_begin_window ... mu_button, mu_slider ... mu_end_window
+  CORE -> CORE : 布局定位 -> 命中检测 -> 把 RECT/TEXT/ICON/CLIP 追加进命令列表
+end
+
+== 帧结束：收尾 ==
+APP -> CORE : mu_end()
+CORE -> CORE : 处理滚动 / 取消未更新焦点 / 点击置顶\n按 zindex 排序 root_list\n修补每个容器 head/tail 的 JUMP 跳转
+
+== 渲染：解释命令 ==
+APP -> CORE : mu_next_command() 遍历
+CORE -> REND : RECT / TEXT / ICON / CLIP 命令
+REND -> REND : 批量图元 -> GL 绘制 -> glScissor 裁剪
+REND -> APP : r_present() (SDL_GL_SwapWindow)
+
+note over APP, CORE
+  每个窗口块都是一次**即时代调用**：不存储控件，
+  下次帧从头再描述一遍，因此状态(焦点/悬停/展开)都保留在 ctx 里。
+end note
+
+@enduml

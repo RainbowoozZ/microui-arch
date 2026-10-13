@@ -1,0 +1,27 @@
+@startuml 04_command_list
+' ============================================================================
+'  图 4 —— 命令列表机制：JUMP 跳转实现的「零拷贝」容器跳过 / 重排
+' ============================================================================
+title microui 命令列表机制（JUMP 跳转 = 零拷贝跳过 / 按 z 序重排）
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+
+start
+:命令指针 cmd 指向 command_list 起始;
+while (cmd 未到缓冲区末尾 command_list.idx?) is (是)
+  if (cmd->type == MU_COMMAND_JUMP?) then (是 → 内部控制命令)
+    :cmd = cmd->jump.dst\n#跟随跳转，直接跨过一整块命令;
+    note right
+      渲染器**永远看不到 JUMP**；
+      它被 mu_next_command 透明吞掉，
+      只把 RECT/TEXT/ICON/CLIP 交给后端。
+    end note
+  else (否 → 绘制命令)
+    :把当前命令返回给渲染器;
+    :cmd += cmd->base.size\n#变长命令靠 size 字段前进;
+  endif
+endwhile (否)
+stop
+
+@enduml

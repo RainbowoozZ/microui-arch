@@ -1,0 +1,54 @@
+@startuml 01_architecture
+' ============================================================================
+'  图 1 —— 软件架构总览
+'  microui 是即时代模式 (immediate-mode) GUI 库：状态保存在 mu_Context，
+'  每帧完整重绘，不维护控件对象树，只产出一串「绘制命令」交给后端渲染。
+' ============================================================================
+title microui 软件架构总览（即时代模式 GUI 库）
+
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+
+package "平台输入层 (OS Input)" {
+  component "鼠标 / 键盘 / 滚轮 / 文本" as IN <<外部输入>>
+}
+
+package "应用程序 (Application)" {
+  component "主循环 main loop\n(demo/main.c)" as APP
+}
+
+package "microui 核心库 (src/microui.c + microui.h)" as CORE {
+  component "状态核心 mu_Context\n6 个定长栈 + 2 个保留状态池" as CTX
+  component "ID 系统\nFNV-1a 哈希, id_stack 串联" as IDSYS
+  component "布局系统 Layout\nrow / column / 负宽度" as LAYOUT
+  component "控件集 Controls\nwindow panel label button\ncheckbox textbox slider number\nheader treenode popup" as CTRL
+  component "命令列表 Command List\nJUMP CLIP RECT TEXT ICON" as CMD
+}
+
+package "渲染后端 (Renderer, 由用户提供)" as REND {
+  component "回调 callbacks\ntext_width / text_height\ndraw_frame" as CB
+  component "命令解释器\n(遍历 mu_next_command)" as INTERP
+  component "SDL2 + OpenGL demo 渲染器\nrenderer.c (纹理图集 atlas)" as GL
+}
+
+IN --> CTX : mu_input_* 累积输入状态
+APP --> CTX : mu_begin / mu_end
+APP --> CTRL : 每帧调用控件重建 UI
+CTRL --> LAYOUT : mu_layout_next 取位置矩形
+CTRL --> IDSYS : mu_get_id 生成控件 ID
+CTRL --> CMD : 追加绘制命令
+LAYOUT ..> CTX : layout_stack
+IDSYS ..> CTX : id_stack
+CMD ..> CTX : command_list (定长缓冲区)
+CTX --> CB : text_width / text_height / draw_frame
+CMD --> INTERP : 遍历命令
+INTERP --> GL : 翻译为三角形/裁剪
+CB ..> GL : 字体度量
+
+note bottom of CORE
+  「即时代」关键：库里**不做任何渲染**，也不分配堆内存。
+  它只把 UI 描述成一串命令，渲染由你的后端完成。
+end note
+
+@enduml

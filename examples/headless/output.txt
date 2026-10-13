@@ -1,0 +1,57 @@
+=== frame 1: build UI, dump commands =========================
+    # command list (queue) ----------------------------------
+       0. RECT  rect  [40,40 300x450] rgba(50,50,50,255)
+       1. RECT  rect  [40,39 300x1] rgba(25,25,25,255)
+       2. RECT  rect  [40,490 300x1] rgba(25,25,25,255)
+       3. RECT  rect  [39,39 1x452] rgba(25,25,25,255)
+       4. RECT  rect  [340,39 1x452] rgba(25,25,25,255)
+       5. RECT  rect  [40,40 300x24] rgba(25,25,25,255)
+       6. TEXT  text  "Demo Window" @(45,44)
+       7. ICON  icon  #1 [316,40 24x24]
+       8. TEXT  text  "Name:" @(50,71)
+       9. RECT  rect  [109,69 214x20] rgba(30,30,30,255)
+      10. RECT  rect  [109,68 214x1] rgba(25,25,25,255)
+      11. RECT  rect  [109,89 214x1] rgba(25,25,25,255)
+      12. RECT  rect  [108,68 1x22] rgba(25,25,25,255)
+      13. RECT  rect  [323,68 1x22] rgba(25,25,25,255)
+      14. TEXT  text  "microui" @(114,71)
+      15. CLIP  clip  [45,93 60x20]
+      16. TEXT  text  "Toggle:" @(50,95)
+      17. CLIP  clip  [0,0 16777216x16777216]
+      18. RECT  rect  [109,93 20x20] rgba(30,30,30,255)
+      19. RECT  rect  [109,92 20x1] rgba(25,25,25,255)
+      20. RECT  rect  [109,113 20x1] rgba(25,25,25,255)
+      21. RECT  rect  [108,92 1x22] rgba(25,25,25,255)
+      22. RECT  rect  [129,92 1x22] rgba(25,25,25,255)
+      23. ICON  icon  #2 [109,93 20x20]
+      24. TEXT  text  "Enabled" @(134,95)
+      25. CLIP  clip  [45,117 60x20]
+      26. TEXT  text  "Volume:" @(50,119)
+      27. CLIP  clip  [0,0 16777216x16777216]
+      28. RECT  rect  [109,117 214x20] rgba(30,30,30,255)
+      29. RECT  rect  [109,116 214x1] rgba(25,25,25,255)
+      30. RECT  rect  [109,137 214x1] rgba(25,25,25,255)
+      31. RECT  rect  [108,116 1x22] rgba(25,25,25,255)
+      32. RECT  rect  [323,116 1x22] rgba(25,25,25,255)
+      33. RECT  rect  [212,117 8x20] rgba(75,75,75,255)
+      34. RECT  rect  [212,116 8x1] rgba(25,25,25,255)
+      35. RECT  rect  [212,137 8x1] rgba(25,25,25,255)
+      36. RECT  rect  [211,116 1x22] rgba(25,25,25,255)
+      37. RECT  rect  [220,116 1x22] rgba(25,25,25,255)
+      38. TEXT  text  "0.50" @(200,119)
+      39. CLIP  clip  [45,141 60x20]
+      40. TEXT  text  "Action:" @(50,143)
+      41. CLIP  clip  [0,0 16777216x16777216]
+      42. RECT  rect  [109,141 214x20] rgba(75,75,75,255)
+      43. RECT  rect  [109,140 214x1] rgba(25,25,25,255)
+      44. RECT  rect  [109,161 214x1] rgba(25,25,25,255)
+      45. RECT  rect  [108,140 1x22] rgba(25,25,25,255)
+      46. RECT  rect  [323,140 1x22] rgba(25,25,25,255)
+      47. TEXT  text  "Press Me" @(184,143)
+    -----------------------------------------------------------
+    total: 48 commands (command_list.idx = 1459 bytes)
+
+=== click the button @(216,151) ================================
+    -> BUTTON CLICKED!
+
+(done) microui ran 4 frames headlessly with no renderer.

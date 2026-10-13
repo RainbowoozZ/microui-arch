@@ -1,0 +1,45 @@
+@startuml 06_rendering_pipeline
+' ============================================================================
+'  图 6 —— 渲染管线：一个控件(mu_button)如何从 ID 到绘制命令
+' ============================================================================
+title microui 渲染管线（以 mu_button 为例）
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+
+participant "控件函数\nmu_button_ex()" as CTRL
+participant "microui 核心" as CORE
+participant "渲染后端\n(SDL2 + OpenGL)" as REND
+
+CTRL -> CORE : mu_get_id(label, len)
+CORE -> CORE : FNV-1a 哈希\nseed = id_stack 栈顶(或 HASH_INITIAL)\n结果存 ctx->last_id
+CTRL -> CORE : mu_layout_next()
+CORE --> CTRL : 定位矩形 rect（同时推进布局）
+
+CTRL -> CORE : mu_update_control(id, rect, opt)
+CORE -> CORE : 命中检测 mu_mouse_over()\n更新 hover / focus 状态机
+note right of CORE
+  hover = 鼠标悬停的控件
+  focus = 鼠标按下后锁定的控件
+  每帧若 focus 未再被触碰，mu_end 会清空它
+end note
+
+CTRL -> CTRL : 处理点击：\nmouse_pressed==LEFT && focus==id → MU_RES_SUBMIT
+
+CTRL -> CORE : mu_draw_control_frame(id, rect, MU_COLOR_BUTTON)
+CORE -> CORE : colorid += (focus?+2)(hover?+1)\n调用 ctx->draw_frame 回调
+CORE -> REND : (经由 draw_frame) 生成 RECT 填充 + 4×RECT 边框
+
+CTRL -> CORE : mu_draw_control_text("Press Me", rect, ...)
+CORE -> CORE : push_clip_rect(rect) → mu_draw_text
+CORE -> REND : TEXT 命令 ("Press Me", pos, color)
+
+CTRL --> APP : 返回结果位 MU_RES_*(ACTIVE=1|SUBMIT=2|CHANGE=4)
+
+== 后端解释命令 ==
+APP -> CORE : mu_next_command() 遍历
+CORE -> REND : RECT / TEXT / ICON / CLIP（JUMP 已吞掉）
+REND -> REND : 图元批量缓存(buf_idx)，\nCLIP→glScissor，满批 flush() 用 GL 绘制
+REND -> APP : r_present() = SDL_GL_SwapWindow
+
+@enduml
