@@ -142,6 +142,7 @@ def build_3d(gcc: Path, sdl: Path, env):
         lib += ["-L", d]
     cmd = [gcc, *inc, *lib, *DEMO3D_SRCS,
            "-lmingw32", "-lSDL2main", "-lSDL2", "-lopengl32",
+           "-lpsapi", "-lpdh",
            "-o", BIN / "microui_3d_demo.exe"]
     if not run([str(x) for x in cmd], env):
         return False

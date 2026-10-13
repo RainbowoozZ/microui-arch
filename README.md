@@ -40,6 +40,15 @@ python scripts/build.py
 > 补充：`python scripts/build.py 3d` 只编译 3D demo。它是**固定功能管线（立即模式）**
 > 直接画 3D（`glBegin/glEnd`），microui 只负责 2D 覆盖层面板（切摄像头 / 转速滑条 /
 > 坐标轴开关）。没用现代 GL/GLSL，也没有第三方数学库（`lookAt` 手写）。
+>
+> 操作：**点击 3D 区域**（在左上角面板之外）进入自由视角——`W/A/S/D` 移动、鼠标转头，
+> `ESC` 退出锁定回到可点面板状态；左上角面板可切换 透视/顶视/前视/侧视/自由 相机。
+> 注意：microui 自带字体图集 `atlas.inl` 只有 ASCII 字形，没有中文字形，所以面板文案用英文。
+>
+> 另有**底部状态栏**（实时 FPS、CPU 占用、DDR 总量、本程序内存、GPU 使用率）和
+> **事件历史栏**（相机切换 / 鼠标锁定进出 / 转速 / 坐标轴开关）。指标用 Windows API
+> （`GetSystemTimes`/`GlobalMemoryStatusEx`/`GetProcessMemoryInfo`/PDH GPU 计数器），
+> 编译时需 `-lpsapi -lpdh`；GPU 计数器不可用时显示 `N/A`。
 
 > 说明：`microui_demo.exe` 依赖 `bin/SDL2.dll`（build.py 会自动复制）。核心库
 > `microui/src/microui.c` 是**纯 ANSI C**，无任何第三方依赖。
