@@ -44,7 +44,8 @@ python scripts/build.py
 #    mu_plot add
 python scripts/build.py qcp
 ./bin/qcp_demo.exe            # 滚轮=以光标为中心缩放，左键拖=平移，
-                              # 右键拖=框选缩放，双击=自适应
+                              # 右键拖=框选缩放，双击=自适应，
+                              # 底部系统资源条：CPU/RAM/GPU 进度
 ```
 
 > `qcp` 是独立构建目标，`python scripts/build.py`（all）不会编译它；需要时显式指定。
@@ -126,7 +127,8 @@ python scripts/build_site.py        # 从模板 + puml 源生成 docs/index.html
 
 Quadratic（默认）、Bars、Candlestick、Line Style、Realtime、Sinc Scatter、Date、
 Statistical —— 覆盖折线、分组柱、K 线、五种线型、滚动实时、散点、日期时间轴、
-箱线图。
+箱线图。窗口底部另有一条全宽系统资源条，用进度条实时显示 FPS / CPU / RAM / GPU
+负载（GPU 计数器不可用时显示 N/A）。
 
 ### 完全移除
 

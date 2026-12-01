@@ -45,6 +45,7 @@ HEADLESS_SRCS = [
 QCP_SRCS = [
     PROJECT_ROOT / "examples" / "qcp_demo" / "main.c",
     PROJECT_ROOT / "examples" / "qcp_demo" / "demos.c",  # mu_plot add
+    PROJECT_ROOT / "examples" / "qcp_demo" / "sys_mon.c",  # mu_plot add
     PROJECT_ROOT / "examples" / "mu_plot" / "mu_plot.c",
     MICROUI / "demo" / "renderer.c",
     MICROUI / "src" / "microui.c",
@@ -149,6 +150,7 @@ def build_qcp(gcc: Path, sdl: Path, env):  # mu_plot add
         lib += ["-L", d]
     cmd = [gcc, "-std=c11", *inc, *lib, *QCP_SRCS,
            "-lmingw32", "-lSDL2main", "-lSDL2", "-lopengl32", "-lm",
+           "-lpsapi", "-lpdh",  # mu_plot add: sys_mon CPU/RAM/GPU samplers
            "-o", BIN / "qcp_demo.exe"]
     if not run([str(x) for x in cmd], env):
         return False
