@@ -466,12 +466,278 @@ static void realtime_draw(mu_Context *ctx, mu_Rect canvas, char *status,
 }
 
 
+/*============================================================================
+** Sinc Scatter tab (y = sin(x)/x, thin line plus disc markers)
+**============================================================================*/
+
+#define SINC_SAMPLES   300
+#define SINC_MAX_MARKS ((SINC_SAMPLES + 1) / 2)  /* stride >= 2 caps the count */
+
+static mu_Plot sinc_plot;
+static double sinc_x[SINC_SAMPLES];
+static double sinc_y[SINC_SAMPLES];
+
+
+static void sinc_setup(void) {
+  int i;
+  for (i = 0; i < SINC_SAMPLES; i++) {
+    double x = -15.0 + 30.0 * i / (SINC_SAMPLES - 1);
+    sinc_x[i] = x;
+    sinc_y[i] = fabs(x) < 1e-12 ? 1.0 : sin(x) / x;
+  }
+  mu_plot_init(&sinc_plot);
+  mu_plot_reset_bounds(&sinc_plot);
+  mu_plot_set_mode(&sinc_plot, MU_PLOT_X, MU_PLOT_LINEAR);
+  mu_plot_set_mode(&sinc_plot, MU_PLOT_Y, MU_PLOT_LINEAR);
+  mu_plot_set_range(&sinc_plot, MU_PLOT_X, -15.5, 15.5);
+  mu_plot_set_range(&sinc_plot, MU_PLOT_Y, -1.15, 1.15);
+  mu_plot_set_label(&sinc_plot, MU_PLOT_X, "x");
+  mu_plot_set_label(&sinc_plot, MU_PLOT_Y, "y");
+  mu_plot_set_auto_fit(&sinc_plot, MU_PLOT_X, 0);
+  mu_plot_set_auto_fit(&sinc_plot, MU_PLOT_Y, 0);
+}
+
+
+/* Every disc marker goes into a single triangle array that is emitted as ONE
+** MU_COMMAND_TRIANGLES command: each marker is an 8-gon triangle fan (8
+** triangles = 24 vertices), so SINC_MAX_MARKS markers cost at most
+** 32 + 8 * 24 * SINC_MAX_MARKS = ~28.8 KB of the 256 KB command buffer. */
+static void sinc_draw_markers(mu_Context *ctx, const mu_Plot *p,
+  const double *xs, const double *ys, int n, int stride, int radius,
+  mu_Color color)
+{
+  mu_Vec2 tris[SINC_MAX_MARKS * 24];
+  int count = 0, i, k;
+
+  for (i = 0; i < n; i += stride) {
+    mu_Vec2 sp = mu_plot_to_screen(p, xs[i], ys[i]);
+    for (k = 0; k < 8; k++) {
+      double a0 = k * QCP_PI / 4.0;
+      double a1 = (k + 1) * QCP_PI / 4.0;
+      tris[count++] = sp;
+      tris[count++] = mu_vec2(sp.x + (int) floor(cos(a0) * radius + 0.5),
+                              sp.y + (int) floor(sin(a0) * radius + 0.5));
+      tris[count++] = mu_vec2(sp.x + (int) floor(cos(a1) * radius + 0.5),
+                              sp.y + (int) floor(sin(a1) * radius + 0.5));
+    }
+  }
+  if (count >= 3) { mu_draw_triangles(ctx, tris, count, color); }
+}
+
+
+static void sinc_draw(mu_Context *ctx, mu_Rect canvas, char *status,
+  int status_size)
+{
+  double px_per_sample;
+  int stride;
+
+  status[0] = '\0';
+  if (!mu_plot_begin(ctx, &sinc_plot, canvas)) { return; }
+
+  mu_plot_line(ctx, &sinc_plot, sinc_x, sinc_y, SINC_SAMPLES,
+    mu_color(60, 120, 200, 255), 1, MU_PLOT_STYLE_LINE, "Sinc");
+
+  /* about one marker per 4-6 px along the curve */
+  px_per_sample = (double) (sinc_plot.area.w - 1) / (SINC_SAMPLES - 1);
+  stride = px_per_sample > 0.0 ? (int) (5.0 / px_per_sample + 0.5) : 1;
+  if (stride < 2) { stride = 2; }
+  sinc_draw_markers(ctx, &sinc_plot, sinc_x, sinc_y, SINC_SAMPLES, stride, 2,
+    mu_color(200, 70, 50, 255));
+
+  if (mu_mouse_over(ctx, sinc_plot.area)) {
+    double dx, dy;
+    mu_plot_to_data(&sinc_plot, ctx->mouse_pos.x, ctx->mouse_pos.y,
+      &dx, &dy);
+    snprintf(status, status_size, "cursor: (%.2f, %.2f)", dx, dy);
+  }
+
+  mu_plot_end(ctx, &sinc_plot);
+}
+
+
+/*============================================================================
+** Date tab (10 points over ~8 months on a TIME x axis)
+**============================================================================*/
+
+#define DATE_COUNT 10
+#define DATE_STEP  (27.0 * 86400.0)   /* ~27 days between samples */
+#define DATE_START 1704067200.0       /* 2024-01-01 00:00:00 UTC */
+
+static mu_Plot date_plot;
+static double date_time[DATE_COUNT];
+static double date_value[DATE_COUNT] =
+  { 3.2, 4.1, 3.6, 5.0, 4.4, 5.8, 5.1, 6.3, 5.7, 6.9 };
+static const char *date_months[12] = {
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+};
+
+
+static void date_setup(void) {
+  int i;
+  for (i = 0; i < DATE_COUNT; i++) {
+    date_time[i] = DATE_START + i * DATE_STEP;
+  }
+  mu_plot_init(&date_plot);
+  mu_plot_reset_bounds(&date_plot);
+  mu_plot_set_mode(&date_plot, MU_PLOT_X, MU_PLOT_TIME);
+  mu_plot_set_mode(&date_plot, MU_PLOT_Y, MU_PLOT_LINEAR);
+  /* over an eight-month span the shared ticker picks 30-day steps and prints
+  ** the month/year ("3 Mar" style labels appear for the shorter spans of the
+  ** candlestick and realtime tabs) */
+  mu_plot_set_range(&date_plot, MU_PLOT_X, DATE_START - DATE_STEP * 0.4,
+    DATE_START + (DATE_COUNT - 1) * DATE_STEP + DATE_STEP * 0.4);
+  mu_plot_set_range(&date_plot, MU_PLOT_Y, 2.0, 8.0);
+  mu_plot_set_label(&date_plot, MU_PLOT_X, "date");
+  mu_plot_set_label(&date_plot, MU_PLOT_Y, "value");
+  mu_plot_set_auto_fit(&date_plot, MU_PLOT_X, 0);
+  mu_plot_set_auto_fit(&date_plot, MU_PLOT_Y, 0);
+}
+
+
+/* vertical dashed "now" marker: a run of short 2-point polylines */
+static void date_draw_now_marker(mu_Context *ctx, const mu_Plot *p, double t,
+  mu_Color color)
+{
+  mu_Vec2 top = mu_plot_to_screen(p, t, p->y.max);
+  mu_Vec2 bottom = mu_plot_to_screen(p, t, p->y.min);
+  int y0 = mu_min(top.y, bottom.y);
+  int y1 = mu_max(top.y, bottom.y);
+  int y;
+
+  for (y = y0; y < y1; y += 8) {
+    mu_Vec2 dash[2];
+    dash[0] = mu_vec2(top.x, y);
+    dash[1] = mu_vec2(top.x, mu_min(y + 4, y1));
+    mu_draw_line(ctx, dash, 2, color);
+  }
+}
+
+
+static void date_draw(mu_Context *ctx, mu_Rect canvas, char *status,
+  int status_size)
+{
+  double now = date_time[DATE_COUNT - 1];
+
+  status[0] = '\0';
+  if (!mu_plot_begin(ctx, &date_plot, canvas)) { return; }
+
+  /* the marker goes first so the series stays on top of it */
+  date_draw_now_marker(ctx, &date_plot, now, mu_color(190, 70, 60, 255));
+
+  mu_plot_line(ctx, &date_plot, date_time, date_value, DATE_COUNT,
+    mu_color(40, 90, 200, 255), 2, MU_PLOT_STYLE_LINE, "Date");
+  mu_plot_scatter(ctx, &date_plot, date_time, date_value, DATE_COUNT,
+    mu_color(30, 60, 150, 255), MU_PLOT_SHAPE_DISC, 7, NULL);
+
+  if (mu_mouse_over(ctx, date_plot.area)) {
+    double dx, dy;
+    time_t tt;
+    struct tm *tmv;
+    mu_plot_to_data(&date_plot, ctx->mouse_pos.x, ctx->mouse_pos.y,
+      &dx, &dy);
+    tt = (time_t) dx;
+    tmv = gmtime(&tt);
+    if (tmv) {
+      snprintf(status, status_size, "cursor: %d %s, value %.2f",
+        tmv->tm_mday, date_months[tmv->tm_mon], dy);
+    }
+  }
+
+  mu_plot_end(ctx, &date_plot);
+}
+
+
+/*============================================================================
+** Statistical Box tab (four box-and-whisker samples)
+**============================================================================*/
+
+#define STAT_COUNT   4
+#define STAT_HALF_W  0.28
+#define STAT_OUTLIERS 3
+
+typedef struct {
+  double min, q1, med, q3, max;
+} stat_Sample;
+
+static mu_Plot stat_plot;
+static const stat_Sample stat_samples[STAT_COUNT] = {
+  { 1.2, 2.8, 3.6, 4.4, 6.5 },
+  { 2.0, 3.4, 4.5, 5.8, 8.0 },
+  { 0.8, 2.2, 3.0, 4.1, 5.6 },
+  { 2.4, 4.0, 5.2, 6.4, 9.0 }
+};
+static double stat_out_x[STAT_OUTLIERS] = { 2.0, 3.0, 4.0 };
+static double stat_out_y[STAT_OUTLIERS] = { 8.9, 0.3, 9.7 };
+
+
+static void statistical_setup(void) {
+  mu_plot_init(&stat_plot);
+  mu_plot_reset_bounds(&stat_plot);
+  mu_plot_set_mode(&stat_plot, MU_PLOT_X, MU_PLOT_LINEAR);
+  mu_plot_set_mode(&stat_plot, MU_PLOT_Y, MU_PLOT_LINEAR);
+  /* categories sit at x = 1..4, so the linear ticker labels them 1, 2, 3, 4 */
+  mu_plot_set_range(&stat_plot, MU_PLOT_X, 0.4, 4.6);
+  mu_plot_set_range(&stat_plot, MU_PLOT_Y, 0.0, 11.0);
+  mu_plot_set_label(&stat_plot, MU_PLOT_X, "sample");
+  mu_plot_set_label(&stat_plot, MU_PLOT_Y, "value");
+  mu_plot_set_auto_fit(&stat_plot, MU_PLOT_X, 0);
+  mu_plot_set_auto_fit(&stat_plot, MU_PLOT_Y, 0);
+}
+
+
+static void statistical_draw(mu_Context *ctx, mu_Rect canvas, char *status,
+  int status_size)
+{
+  const mu_Color fill = mu_color(70, 120, 210, 90);
+  const mu_Color outline = mu_color(30, 70, 160, 255);
+  int i;
+
+  status[0] = '\0';
+  if (!mu_plot_begin(ctx, &stat_plot, canvas)) { return; }
+
+  for (i = 0; i < STAT_COUNT; i++) {
+    double cx = (double) (i + 1);
+    mu_Vec2 a, b, thick[2];
+
+    mu_plot_stat_box(ctx, &stat_plot, cx, STAT_HALF_W,
+      stat_samples[i].min, stat_samples[i].q1, stat_samples[i].med,
+      stat_samples[i].q3, stat_samples[i].max, fill, outline);
+
+    /* a second 1-px line one pixel below the module's median line: the two
+    ** stacked lines read as the thick median of the QCustomPlot box */
+    a = mu_plot_to_screen(&stat_plot, cx - STAT_HALF_W, stat_samples[i].med);
+    b = mu_plot_to_screen(&stat_plot, cx + STAT_HALF_W, stat_samples[i].med);
+    thick[0] = mu_vec2(a.x, a.y + 1);
+    thick[1] = mu_vec2(b.x, b.y + 1);
+    mu_draw_line(ctx, thick, 2, outline);
+  }
+
+  /* outlier discs drawn through the scatter path (one triangle command) */
+  mu_plot_scatter(ctx, &stat_plot, stat_out_x, stat_out_y, STAT_OUTLIERS,
+    outline, MU_PLOT_SHAPE_DISC, 5, NULL);
+  mu_plot_legend(&stat_plot, fill, "Samples");
+
+  if (mu_mouse_over(ctx, stat_plot.area)) {
+    double dx, dy;
+    mu_plot_to_data(&stat_plot, ctx->mouse_pos.x, ctx->mouse_pos.y,
+      &dx, &dy);
+    snprintf(status, status_size, "cursor: sample %.2f, value %.2f", dx, dy);
+  }
+
+  mu_plot_end(ctx, &stat_plot);
+}
+
+
 static const qcp_Tab tabs[] = {
   { "quadratic", "Quadratic", quadratic_setup, quadratic_draw },
   { "bars", "Bars", bars_setup, bars_draw },
   { "candlestick", "Candlestick", candlestick_setup, candlestick_draw },
   { "line_style", "Line Style", line_style_setup, line_style_draw },
-  { "realtime", "Realtime", realtime_setup, realtime_draw }
+  { "realtime", "Realtime", realtime_setup, realtime_draw },
+  { "sinc_scatter", "Sinc Scatter", sinc_setup, sinc_draw },
+  { "date", "Date", date_setup, date_draw },
+  { "statistical", "Statistical", statistical_setup, statistical_draw }
 };
 
 #define QCP_TAB_COUNT ((int) (sizeof(tabs) / sizeof(tabs[0])))
