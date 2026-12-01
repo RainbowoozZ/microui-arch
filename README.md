@@ -5,7 +5,8 @@
 并合成为一个 **Web 展示页**。
 
 > 本仓库只做「架构解析」；原来的 3D demo（方块/锥桶/坐标系 + 自由相机 + 状态栏）已
-> **独立抽出**到 `microui-3d`（本地 `../microui-3d`，GitHub 地址推送后补），
+> **独立抽出**到 `microui-3d`（本地 `../microui-3d`，GitHub：
+> https://github.com/RainbowoozZ/microui-3d ），
 > 它有自己的模块化架构、单元测试与文档。
 
 ## 成果一览
