@@ -23,7 +23,8 @@ package "microui 核心库 (src/microui.c + microui.h)" as CORE {
   component "ID 系统\nFNV-1a 哈希, id_stack 串联" as IDSYS
   component "布局系统 Layout\nrow / column / 负宽度" as LAYOUT
   component "控件集 Controls\nwindow panel label button\ncheckbox textbox slider number\nheader treenode popup" as CTRL
-  component "命令列表 Command List\nJUMP CLIP RECT TEXT ICON" as CMD
+  ' mu_plot add: 命令列表补充新增的绘图命令
+  component "命令列表 Command List\nJUMP CLIP RECT TEXT ICON\nLINE TRIANGLES TEXTROT" as CMD
 }
 
 package "渲染后端 (Renderer, 由用户提供)" as REND {

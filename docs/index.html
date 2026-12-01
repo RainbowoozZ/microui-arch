@@ -121,7 +121,7 @@
     <h1>microui 架构解析</h1>
     <p class="sub">
       一个只有 ~1100 行 ANSI C 的<b>即时代模式（immediate-mode）GUI 库</b>。
-      本页用 7 张 PlantUML 图，讲清楚它的<b>软件架构</b>、<b>运行机制</b>与<b>内部实现</b>，
+      本页用 8 张 PlantUML 图，讲清楚它的<b>软件架构</b>、<b>运行机制</b>与<b>内部实现</b>，
       并附可运行的构建步骤与真实运行输出。
     </p>
     <div class="badges">
@@ -145,6 +145,7 @@
     <a href="#d5">布局系统</a>
     <a href="#d6">渲染管线</a>
     <a href="#d7">容器跳转</a>
+    <a href="#d8">绘图扩展</a> <!-- mu_plot add -->
     <a href="#code">源码导读</a>
     <a href="#files">文件结构</a>
   </div>
@@ -168,7 +169,8 @@
       <div class="stat"><b>6</b><span>个定长状态栈</span></div>
       <div class="stat"><b>10+</b><span>内置控件</span></div>
       <div class="stat"><b>0</b><span>堆内存分配</span></div>
-      <div class="stat"><b>5</b><span>种绘制命令</span></div>
+      <div class="stat"><b>8</b><span>种绘制命令</span></div> <!-- mu_plot add -->
+      <div class="stat"><b>8</b><span>个复刻 demo</span></div> <!-- mu_plot add -->
     </div>
     <div class="card">
       <h3>核心特点</h3>
@@ -199,6 +201,10 @@ gcc -I microui/src microui/demo/main.c microui/demo/renderer.c microui/src/micro
       <h3>4. 编译无头运行器（纯 ANSI C，零依赖）</h3>
       <pre>gcc -I microui/src examples/headless/main.c microui/src/microui.c -o bin/microui_headless.exe
 ./bin/microui_headless.exe</pre>
+      <h3>5. 编译 QCustomPlot 风格绘图 demo（独立目标，依赖 SDL2）<!-- mu_plot add --></h3>
+      <pre>python scripts/build.py qcp        # 不在默认 all 中，需显式指定
+./bin/qcp_demo.exe                # 滚轮=以光标为中心缩放，左键拖=平移，
+                                  # 右键拖=框选缩放，双击=自适应</pre>
     </div>
 
     <div class="card">
@@ -303,7 +309,8 @@ package &quot;microui 核心库 (src/microui.c + microui.h)&quot; as CORE {
   component &quot;ID 系统\nFNV-1a 哈希, id_stack 串联&quot; as IDSYS
   component &quot;布局系统 Layout\nrow / column / 负宽度&quot; as LAYOUT
   component &quot;控件集 Controls\nwindow panel label button\ncheckbox textbox slider number\nheader treenode popup&quot; as CTRL
-  component &quot;命令列表 Command List\nJUMP CLIP RECT TEXT ICON&quot; as CMD
+  &#x27; mu_plot add: 命令列表补充新增的绘图命令
+  component &quot;命令列表 Command List\nJUMP CLIP RECT TEXT ICON\nLINE TRIANGLES TEXTROT&quot; as CMD
 }
 
 package &quot;渲染后端 (Renderer, 由用户提供)&quot; as REND {
@@ -549,10 +556,12 @@ start
 while (cmd 未到缓冲区末尾 command_list.idx?) is (是)
   if (cmd-&gt;type == MU_COMMAND_JUMP?) then (是 → 内部控制命令)
     :cmd = cmd-&gt;jump.dst\n#跟随跳转，直接跨过一整块命令;
+    &#x27; mu_plot add: 交付给后端的绘制命令补充三种绘图原语
     note right
       渲染器**永远看不到 JUMP**；
       它被 mu_next_command 透明吞掉，
-      只把 RECT/TEXT/ICON/CLIP 交给后端。
+      只把 RECT/TEXT/ICON/CLIP
+      (以及 mu_plot 的 LINE/TRIANGLES/TEXTROT) 交给后端。
     end note
   else (否 → 绘制命令)
     :把当前命令返回给渲染器;
@@ -682,7 +691,8 @@ CTRL --&gt; APP : 返回结果位 MU_RES_*(ACTIVE=1|SUBMIT=2|CHANGE=4)
 
 == 后端解释命令 ==
 APP -&gt; CORE : mu_next_command() 遍历
-CORE -&gt; REND : RECT / TEXT / ICON / CLIP（JUMP 已吞掉）
+&#x27; mu_plot add: 交付给后端的绘制命令补充三种绘图原语
+CORE -&gt; REND : RECT / TEXT / ICON / CLIP / LINE / TRIANGLES / TEXTROT（JUMP 已吞掉）
 REND -&gt; REND : 图元批量缓存(buf_idx)，\nCLIP→glScissor，满批 flush() 用 GL 绘制
 REND -&gt; APP : r_present() = SDL_GL_SwapWindow
 
@@ -758,21 +768,180 @@ end note
     </details>
   </section>
 
+  <!-- ============ 8 绘图扩展（Approach B） ============ --> <!-- mu_plot add -->
+  <section id="d8">
+    <h2><span class="num">9</span>绘图扩展（Approach B）</h2>
+    <p class="lead">
+      在不改变 microui 既有行为的前提下，向命令流新增 <code class="inline">LINE</code> /
+      <code class="inline">TRIANGLES</code> / <code class="inline">TEXTROT</code> 三种绘图原语，
+      再在其上实现<b>可整体删除</b>的即时代绘图模块 <code class="inline">mu_plot</code>，
+      并用它复刻 QCustomPlot 的 8 个经典 demo。所有核心改动都限定在
+      <code class="inline">/* mu_plot add */</code> 标记的小块内。
+    </p>
+    <div class="figure">
+      <img src="../diagrams/08_mu_plot.svg" alt="mu_plot 绘图扩展（Approach B）">
+      <div class="figcap">图 8 · mu_plot 绘图扩展（Approach B）与一帧调用顺序</div>
+    </div>
+    <details class="puml">
+      <summary>查看 .puml 源码</summary>
+      <pre class="diagram-src">@startuml 08_mu_plot
+&#x27; ============================================================================
+&#x27;  图 8 —— mu_plot 绘图扩展（Approach B）
+&#x27;  在 microui 核心之上：新增 LINE / TRIANGLES / TEXTROT 三种绘制命令，
+&#x27;  用它们实现可整体删除的即时代绘图模块 mu_plot，并复刻 QCustomPlot demo。
+&#x27;  所有对 microui 的改动都在 /* mu_plot add */ 标记内，不改变既有行为。
+&#x27; ============================================================================
+title mu_plot 绘图扩展（Approach B：在命令流上叠加绘图原语）
+
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam rectangle {
+  RoundCorner 6
+}
+
+package &quot;应用层（examples/qcp_demo）&quot; {
+  component &quot;qcp_demo 8 个标签页\n静态样本数组 + setup/draw\n(demos.c)&quot; as APP
+  component &quot;main.c\nSDL2 窗口 / 输入转发\n渲染循环&quot; as SHELL
+  component &quot;renderer.c\n命令解释器&quot; as REND
+}
+
+package &quot;mu_plot（examples/mu_plot）&quot; {
+  component &quot;mu_plot_begin / mu_plot_end\n输入交互 + 坐标变换 + 刻度计算&quot; as PLOT
+  component &quot;系列发射\nline / scatter / bars\nstat_box / legend&quot; as SERIES
+  component &quot;轴与装饰\naxes · grid · tick labels\nlegend · rubber-band&quot; as DECO
+}
+
+package &quot;microui 核心（microui/src）&quot; {
+  component &quot;公开绘制 API\nmu_draw_line\nmu_draw_triangles\nmu_draw_text_rot&quot; as DRAW
+  component &quot;命令列表 command_list\nLINE(6) / TRIANGLES(7) / TEXTROT(8)\n既有 TEXT RECT ICON CLIP JUMP&quot; as CMD
+}
+
+package &quot;渲染后端原语（demo/renderer.c）&quot; {
+  component &quot;r_draw_line\nGL_LINE_STRIP&quot; as RL
+  component &quot;r_draw_triangles\nGL_TRIANGLES&quot; as RT
+  component &quot;r_draw_text_rot\n旋转字形 GL_QUADS&quot; as RR
+}
+
+APP --&gt; PLOT : begin / 系列调用 / end
+APP --&gt; SHELL : 每帧输入与重绘
+SHELL --&gt; REND : mu_next_command 遍历
+PLOT --&gt; DRAW
+SERIES --&gt; DRAW
+DECO --&gt; DRAW
+DRAW --&gt; CMD : mu_push_command\n手写 size = 32 + 8*N
+CMD --&gt; RL
+CMD --&gt; RT
+CMD --&gt; RR
+
+note bottom of CMD
+  • LINE / TRIANGLES: base + rect(bbox) + color + count + points[]
+    手写 size = 32 + 8*count；LINE count≥2，TRIANGLES count≥3 且为 3 的倍数。
+  • TEXTROT: base + font + pos + color + rot + str[]
+    size = sizeof(mu_TextRotCommand) + len；rot = 顺时针 1/4 圈 (0..3)。
+  • 每条命令先 points_bbox → mu_check_clip：MU_CLIP_ALL 丢弃；
+    MU_CLIP_PART 先发 CLIP，尾部再恢复 unclipped_rect（与 TEXT/ICON 同款）。
+  • 新枚举插在 MU_COMMAND_MAX 之前，1..5 的既有命令值不变，MAX 由 6 变为 9。
+end note
+
+package &quot;一帧顺序（标签页 → 像素）&quot; {
+  rectangle &quot;① 标签页 setup\n准备静态样本数组&quot; as S1
+  rectangle &quot;② mu_plot_begin\n读输入（滚轮/拖拽/双击）\n换算视口 + 计算刻度&quot; as S2
+  rectangle &quot;③ 系列发射\nline/scatter/bars/stat_box\n→ mu_draw_* 追加命令&quot; as S3
+  rectangle &quot;④ mu_plot_end\n轴/网格/刻度标签/图例\n框选橡皮筋&quot; as S4
+  rectangle &quot;⑤ mu_end\nJUMP 按 z 序重连&quot; as S5
+  rectangle &quot;⑥ mu_next_command 遍历\nrenderer r_draw_* 出图&quot; as S6
+  S1 --&gt; S2
+  S2 --&gt; S3
+  S3 --&gt; S4
+  S4 --&gt; S5
+  S5 --&gt; S6
+}
+
+note bottom of PLOT
+  • 交互全部来自 mu_Context 的鼠标/滚轮字段（mouse_pos / mouse_down / scroll），
+    后端无需额外钩子；滚轮以光标为中心缩放，左键拖平移，右键拖框选，双击自适应。
+  • 无保留状态：样本数组由调用方持有，每帧传入；mu_Plot 只保存视图与交互状态。
+end note
+
+@enduml</pre>
+    </details>
+
+    <div class="card">
+      <h3>三条新命令（变长，写入 256KB 命令缓冲区）</h3>
+      <table class="files">
+        <tr><th>命令</th><th>载荷</th><th>手写大小</th></tr>
+        <tr><td><code class="inline">MU_COMMAND_LINE (=6)</code></td>
+            <td><code class="inline">base + rect(bbox) + color + count + points[]</code></td>
+            <td><code class="inline">32 + 8*count</code>（count≥2）</td></tr>
+        <tr><td><code class="inline">MU_COMMAND_TRIANGLES (=7)</code></td>
+            <td><code class="inline">base + rect(bbox) + color + count + points[]</code></td>
+            <td><code class="inline">32 + 8*count</code>（count≥3 且为 3 的倍数）</td></tr>
+        <tr><td><code class="inline">MU_COMMAND_TEXTROT (=8)</code></td>
+            <td><code class="inline">base + font + pos + color + rot + str[]</code></td>
+            <td><code class="inline">sizeof(mu_TextRotCommand) + len</code></td></tr>
+      </table>
+      <p>
+        新枚举插在 <code class="inline">MU_COMMAND_MAX</code> 之前，原有 1..5 的命令值不变，
+        <code class="inline">MU_COMMAND_MAX</code> 由 6 变为 9。<code class="inline">TEXTROT</code>
+        的 <code class="inline">rot</code> 为顺时针 1/4 圈数（0..3），渲染器对每个字形四角做同样的整数旋转，
+        用于 y 轴标题等竖排文字。
+      </p>
+      <p>
+        <b>裁剪模式</b>与 <code class="inline">TEXT</code> / <code class="inline">ICON</code> 一致：
+        先算所有点的包围盒 → <code class="inline">mu_check_clip</code>（<code class="inline">MU_CLIP_ALL</code>
+        丢弃，<code class="inline">MU_CLIP_PART</code> 先发一条 <code class="inline">CLIP</code>）→ 追加命令 →
+        若裁剪过再发 <code class="inline">CLIP</code> 恢复 <code class="inline">unclipped_rect</code>。
+        追加前检查剩余空间，不足则丢弃该命令以保持命令流平衡。因此一条 1000 点折线只占约 8KB，
+        渲染器也能直接用命令自带 bbox 交给 <code class="inline">glScissor</code>，无需扫描顶点。
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>mu_plot API</h3>
+      <ul class="features">
+        <li><b>视图</b>：<code class="inline">mu_plot_init / set_range / set_mode</code>（LINEAR / LOG / TIME）<code class="inline">/ set_label / set_auto_fit / rescale / format_time</code>。</li>
+        <li><b>每帧</b>：<code class="inline">mu_plot_begin(ctx, &amp;plot, canvas)</code> 返回是否有效并压入裁剪；随后调用系列，最后 <code class="inline">mu_plot_end</code> 绘制坐标轴、网格、刻度标签、图例与框选橡皮筋。</li>
+        <li><b>系列</b>：<code class="inline">mu_plot_line</code>（LINE / STEP_LEFT / STEP_RIGHT / STEP_CENTER / IMPULSE 五种线型）、<code class="inline">mu_plot_scatter</code>（DOT / DISC / SQUARE / CROSS / PLUS / DIAMOND 六种标记）、<code class="inline">mu_plot_scatter_discs</code>、<code class="inline">mu_plot_bars</code>、<code class="inline">mu_plot_stat_box</code>、<code class="inline">mu_plot_legend</code>。</li>
+        <li><b>变换</b>：<code class="inline">mu_plot_to_screen</code> / <code class="inline">mu_plot_to_data</code>。</li>
+        <li><b>交互</b>：滚轮以光标为中心缩放、左键拖平移、右键拖框选、双击自适应；全部从 <code class="inline">mu_Context</code> 的鼠标/滚轮字段读取，后端无需额外钩子。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>8 个复刻 demo 标签页</h3>
+      <p>
+        Quadratic（默认）、Bars、Candlestick、Line Style、Realtime、Sinc Scatter、Date、
+        Statistical —— 覆盖折线、分组柱、K 线、五种线型、滚动实时、散点、日期时间轴与箱线图。
+        每个标签页只持有静态样本数组，视图与交互状态保存在各自的 <code class="inline">mu_Plot</code> 中。
+      </p>
+    </div>
+  </section>
+
   <!-- ============ 源码导读 ============ -->
   <section id="code">
-    <h2><span class="num">9</span>关键源码导读</h2>
+    <h2><span class="num">10</span>关键源码导读</h2> <!-- mu_plot add: 编号顺延 -->
     <p class="lead">几张图串起来的关键实现，都能对应到具体代码行。</p>
 
     <div class="card">
-      <h3>命令结构（变长命令）· microui.h:119-134</h3>
+      <h3>命令结构（变长命令，8 种）<!-- mu_plot add --></h3>
       <pre>typedef struct { int type, size; } mu_BaseCommand;
 typedef struct { mu_BaseCommand base; void *dst; } mu_JumpCommand;
 typedef struct { mu_BaseCommand base; mu_Rect rect; mu_Color color; } mu_RectCommand;
 typedef struct { mu_BaseCommand base; mu_Font font; mu_Vec2 pos;
                  mu_Color color; char str[1]; } mu_TextCommand;   // 柔性数组
+// mu_plot add: 三种绘图原语（同样变长，手写 size）
+typedef struct { mu_BaseCommand base; mu_Rect rect; mu_Color color;
+                 int count; mu_Vec2 points[1]; } mu_LineCommand;      // 32 + 8*N
+typedef struct { mu_BaseCommand base; mu_Rect rect; mu_Color color;
+                 int count; mu_Vec2 points[1]; } mu_TrianglesCommand; // 32 + 8*N
+typedef struct { mu_BaseCommand base; mu_Font font; mu_Vec2 pos;
+                 mu_Color color; int rot; char str[1]; } mu_TextRotCommand;
 typedef union { int type; mu_BaseCommand base; mu_JumpCommand jump;
                 mu_ClipCommand clip; mu_RectCommand rect; mu_TextCommand text;
-                mu_IconCommand icon; } mu_Command;</pre>
+                mu_IconCommand icon; mu_LineCommand line;
+                mu_TrianglesCommand triangles; mu_TextRotCommand textrot;
+                } mu_Command;</pre>
     </div>
 
     <div class="card">
@@ -812,7 +981,7 @@ for (i = 0; i < n; i++) {
 
   <!-- ============ 文件结构 ============ -->
   <section id="files">
-    <h2><span class="num">10</span>文件结构</h2>
+    <h2><span class="num">11</span>文件结构</h2> <!-- mu_plot add: 编号顺延 -->
     <table class="files">
       <tr><th>路径</th><th>作用</th></tr>
       <tr><td><code class="inline">microui/src/microui.h</code></td><td>公开 API、结构体定义（296 行）</td></tr>
@@ -824,7 +993,7 @@ for (i = 0; i < n; i++) {
       <tr><td><code class="inline">scripts/fetch_sdl.py</code></td><td>拉取 SDL2 开发库</td></tr>
       <tr><td><code class="inline">scripts/render_diagrams.py</code></td><td>puml → svg（含 CJK 编码修复）</td></tr>
       <tr><td><code class="inline">scripts/build_site.py</code></td><td>从模板 + puml 生成本页面</td></tr>
-      <tr><td><code class="inline">diagrams/*.puml · *.svg</code></td><td>7 张架构图源文件与渲染结果</td></tr>
+      <tr><td><code class="inline">diagrams/*.puml · *.svg</code></td><td>8 张架构图源文件与渲染结果</td></tr> <!-- mu_plot add -->
     </table>
   </section>
 

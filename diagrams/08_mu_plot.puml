@@ -1,0 +1,81 @@
+@startuml 08_mu_plot
+' ============================================================================
+'  图 8 —— mu_plot 绘图扩展（Approach B）
+'  在 microui 核心之上：新增 LINE / TRIANGLES / TEXTROT 三种绘制命令，
+'  用它们实现可整体删除的即时代绘图模块 mu_plot，并复刻 QCustomPlot demo。
+'  所有对 microui 的改动都在 /* mu_plot add */ 标记内，不改变既有行为。
+' ============================================================================
+title mu_plot 绘图扩展（Approach B：在命令流上叠加绘图原语）
+
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam rectangle {
+  RoundCorner 6
+}
+
+package "应用层（examples/qcp_demo）" {
+  component "qcp_demo 8 个标签页\n静态样本数组 + setup/draw\n(demos.c)" as APP
+  component "main.c\nSDL2 窗口 / 输入转发\n渲染循环" as SHELL
+  component "renderer.c\n命令解释器" as REND
+}
+
+package "mu_plot（examples/mu_plot）" {
+  component "mu_plot_begin / mu_plot_end\n输入交互 + 坐标变换 + 刻度计算" as PLOT
+  component "系列发射\nline / scatter / bars\nstat_box / legend" as SERIES
+  component "轴与装饰\naxes · grid · tick labels\nlegend · rubber-band" as DECO
+}
+
+package "microui 核心（microui/src）" {
+  component "公开绘制 API\nmu_draw_line\nmu_draw_triangles\nmu_draw_text_rot" as DRAW
+  component "命令列表 command_list\nLINE(6) / TRIANGLES(7) / TEXTROT(8)\n既有 TEXT RECT ICON CLIP JUMP" as CMD
+}
+
+package "渲染后端原语（demo/renderer.c）" {
+  component "r_draw_line\nGL_LINE_STRIP" as RL
+  component "r_draw_triangles\nGL_TRIANGLES" as RT
+  component "r_draw_text_rot\n旋转字形 GL_QUADS" as RR
+}
+
+APP --> PLOT : begin / 系列调用 / end
+APP --> SHELL : 每帧输入与重绘
+SHELL --> REND : mu_next_command 遍历
+PLOT --> DRAW
+SERIES --> DRAW
+DECO --> DRAW
+DRAW --> CMD : mu_push_command\n手写 size = 32 + 8*N
+CMD --> RL
+CMD --> RT
+CMD --> RR
+
+note bottom of CMD
+  • LINE / TRIANGLES: base + rect(bbox) + color + count + points[]
+    手写 size = 32 + 8*count；LINE count≥2，TRIANGLES count≥3 且为 3 的倍数。
+  • TEXTROT: base + font + pos + color + rot + str[]
+    size = sizeof(mu_TextRotCommand) + len；rot = 顺时针 1/4 圈 (0..3)。
+  • 每条命令先 points_bbox → mu_check_clip：MU_CLIP_ALL 丢弃；
+    MU_CLIP_PART 先发 CLIP，尾部再恢复 unclipped_rect（与 TEXT/ICON 同款）。
+  • 新枚举插在 MU_COMMAND_MAX 之前，1..5 的既有命令值不变，MAX 由 6 变为 9。
+end note
+
+package "一帧顺序（标签页 → 像素）" {
+  rectangle "① 标签页 setup\n准备静态样本数组" as S1
+  rectangle "② mu_plot_begin\n读输入（滚轮/拖拽/双击）\n换算视口 + 计算刻度" as S2
+  rectangle "③ 系列发射\nline/scatter/bars/stat_box\n→ mu_draw_* 追加命令" as S3
+  rectangle "④ mu_plot_end\n轴/网格/刻度标签/图例\n框选橡皮筋" as S4
+  rectangle "⑤ mu_end\nJUMP 按 z 序重连" as S5
+  rectangle "⑥ mu_next_command 遍历\nrenderer r_draw_* 出图" as S6
+  S1 --> S2
+  S2 --> S3
+  S3 --> S4
+  S4 --> S5
+  S5 --> S6
+}
+
+note bottom of PLOT
+  • 交互全部来自 mu_Context 的鼠标/滚轮字段（mouse_pos / mouse_down / scroll），
+    后端无需额外钩子；滚轮以光标为中心缩放，左键拖平移，右键拖框选，双击自适应。
+  • 无保留状态：样本数组由调用方持有，每帧传入；mu_Plot 只保存视图与交互状态。
+end note
+
+@enduml

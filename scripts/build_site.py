@@ -30,6 +30,7 @@ DIAGRAM_MAP = {
     "{{PUML_05_layout_system}}": "05_layout_system.puml",
     "{{PUML_06_rendering_pipeline}}": "06_rendering_pipeline.puml",
     "{{PUML_07_container_rewire}}": "07_container_rewire.puml",
+    "{{PUML_08_mu_plot}}": "08_mu_plot.puml",  # mu_plot add
 }
 
 

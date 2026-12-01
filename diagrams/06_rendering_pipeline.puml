@@ -38,7 +38,8 @@ CTRL --> APP : 返回结果位 MU_RES_*(ACTIVE=1|SUBMIT=2|CHANGE=4)
 
 == 后端解释命令 ==
 APP -> CORE : mu_next_command() 遍历
-CORE -> REND : RECT / TEXT / ICON / CLIP（JUMP 已吞掉）
+' mu_plot add: 交付给后端的绘制命令补充三种绘图原语
+CORE -> REND : RECT / TEXT / ICON / CLIP / LINE / TRIANGLES / TEXTROT（JUMP 已吞掉）
 REND -> REND : 图元批量缓存(buf_idx)，\nCLIP→glScissor，满批 flush() 用 GL 绘制
 REND -> APP : r_present() = SDL_GL_SwapWindow
 
