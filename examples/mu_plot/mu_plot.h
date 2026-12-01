@@ -117,6 +117,8 @@ void mu_plot_bars(mu_Context *ctx, mu_Plot *p, const double *xs,
 void mu_plot_stat_box(mu_Context *ctx, mu_Plot *p, double cx, double half_w,
   double min, double q1, double med, double q3, double max,
   mu_Color fill, mu_Color outline);
+/* register a legend entry without drawing a series (per frame, before end) */
+void mu_plot_legend(mu_Plot *p, mu_Color color, const char *label);
 void mu_plot_end(mu_Context *ctx, mu_Plot *p);
 
 /* screen <-> data transforms */

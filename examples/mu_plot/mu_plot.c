@@ -956,6 +956,14 @@ void mu_plot_stat_box(mu_Context *ctx, mu_Plot *p, double cx, double half_w,
 }
 
 
+/* some callers draw their own geometry (e.g. candlesticks) but still want
+** the legend; this registers an entry without emitting anything */
+void mu_plot_legend(mu_Plot *p, mu_Color color, const char *label) {
+  if (!p) { return; }
+  plot_entry_add(p, color, label);
+}
+
+
 void mu_plot_end(mu_Context *ctx, mu_Plot *p) {
   if (!ctx || !p) { return; }
   plot_draw_legend(ctx, p);
