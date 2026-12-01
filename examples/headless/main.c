@@ -40,6 +40,9 @@ static const char *cmd_name(int type) {
     case MU_COMMAND_RECT: return "RECT";
     case MU_COMMAND_TEXT: return "TEXT";
     case MU_COMMAND_ICON: return "ICON";
+    case MU_COMMAND_LINE: return "LINE";         /* mu_plot add */
+    case MU_COMMAND_TRIANGLES: return "TRIS";    /* mu_plot add */
+    case MU_COMMAND_TEXTROT: return "TROT";      /* mu_plot add */
   }
   return "????";
 }
@@ -74,6 +77,24 @@ static void dump_commands(mu_Context *ctx) {
         break;
       case MU_COMMAND_JUMP:
         printf("  jump  -> %p", (void*) cmd->jump.dst);
+        break;
+      /* mu_plot add */
+      case MU_COMMAND_LINE:
+        printf("  line  %d pts bbox [%d,%d %dx%d]", cmd->line.count,
+               cmd->line.rect.x, cmd->line.rect.y,
+               cmd->line.rect.w, cmd->line.rect.h);
+        break;
+      /* mu_plot add */
+      case MU_COMMAND_TRIANGLES:
+        printf("  tris  %d pts bbox [%d,%d %dx%d]", cmd->triangles.count,
+               cmd->triangles.rect.x, cmd->triangles.rect.y,
+               cmd->triangles.rect.w, cmd->triangles.rect.h);
+        break;
+      /* mu_plot add */
+      case MU_COMMAND_TEXTROT:
+        printf("  trot  \"%s\" @(%d,%d) rot %d",
+               cmd->textrot.str, cmd->textrot.pos.x, cmd->textrot.pos.y,
+               cmd->textrot.rot);
         break;
     }
     printf("\n");

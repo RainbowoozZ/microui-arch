@@ -520,6 +520,116 @@ void mu_draw_icon(mu_Context *ctx, int id, mu_Rect rect, mu_Color color) {
 }
 
 
+/* ---- mu_plot add: plot primitives ---- */
+
+/* bounding box of a point list; one extra pixel covers the stroke width */
+static mu_Rect plot_points_bbox(const mu_Vec2 *points, int count) {
+  int i, minx, miny, maxx, maxy;
+  minx = maxx = points[0].x;
+  miny = maxy = points[0].y;
+  for (i = 1; i < count; i++) {
+    minx = mu_min(minx, points[i].x);
+    miny = mu_min(miny, points[i].y);
+    maxx = mu_max(maxx, points[i].x);
+    maxy = mu_max(maxy, points[i].y);
+  }
+  return mu_rect(minx, miny, maxx - minx + 1, maxy - miny + 1);
+}
+
+
+void mu_draw_line(mu_Context *ctx, const mu_Vec2 *points, int count,
+  mu_Color color)
+{
+  mu_Command *cmd;
+  mu_Rect rect;
+  int size, clipped, need;
+  if (count < 2) { return; }
+  rect = plot_points_bbox(points, count);
+  size = 32 + 8 * count;
+  clipped = mu_check_clip(ctx, rect);
+  if (clipped == MU_CLIP_ALL) { return; }
+  /* drop the command instead of aborting when the list is nearly full;
+  ** checked before any CLIP is emitted so the stream stays balanced */
+  need = size;
+  if (clipped == MU_CLIP_PART) { need += (int) sizeof(mu_ClipCommand); }
+  if (ctx->command_list.idx + need >= MU_COMMANDLIST_SIZE) { return; }
+  if (clipped == MU_CLIP_PART) { mu_set_clip(ctx, mu_get_clip_rect(ctx)); }
+  cmd = mu_push_command(ctx, MU_COMMAND_LINE, size);
+  cmd->line.rect = rect;
+  cmd->line.color = color;
+  cmd->line.count = count;
+  memcpy(cmd->line.points, points, count * sizeof(mu_Vec2));
+  /* reset clipping if it was set */
+  if (clipped) { mu_set_clip(ctx, unclipped_rect); }
+}
+
+
+void mu_draw_triangles(mu_Context *ctx, const mu_Vec2 *points, int count,
+  mu_Color color)
+{
+  mu_Command *cmd;
+  mu_Rect rect;
+  int size, clipped, need;
+  if (count < 3 || count % 3 != 0) { return; }
+  rect = plot_points_bbox(points, count);
+  size = 32 + 8 * count;
+  clipped = mu_check_clip(ctx, rect);
+  if (clipped == MU_CLIP_ALL) { return; }
+  /* drop the command instead of aborting when the list is nearly full;
+  ** checked before any CLIP is emitted so the stream stays balanced */
+  need = size;
+  if (clipped == MU_CLIP_PART) { need += (int) sizeof(mu_ClipCommand); }
+  if (ctx->command_list.idx + need >= MU_COMMANDLIST_SIZE) { return; }
+  if (clipped == MU_CLIP_PART) { mu_set_clip(ctx, mu_get_clip_rect(ctx)); }
+  cmd = mu_push_command(ctx, MU_COMMAND_TRIANGLES, size);
+  cmd->triangles.rect = rect;
+  cmd->triangles.color = color;
+  cmd->triangles.count = count;
+  memcpy(cmd->triangles.points, points, count * sizeof(mu_Vec2));
+  /* reset clipping if it was set */
+  if (clipped) { mu_set_clip(ctx, unclipped_rect); }
+}
+
+
+void mu_draw_text_rot(mu_Context *ctx, mu_Font font, const char *str, int len,
+  mu_Vec2 pos, mu_Color color, int rot)
+{
+  mu_Command *cmd;
+  mu_Rect rect;
+  int size, clipped, need, w, h;
+  if (len < 0) { len = strlen(str); }
+  w = ctx->text_width(font, str, len);
+  h = ctx->text_height(font);
+  /* bounding box of the text rotated clockwise about `pos`; the renderer
+  ** applies the same integer quarter-turn to every glyph corner */
+  rot = ((rot % 4) + 4) % 4;
+  if (rot == 0)      { rect = mu_rect(pos.x, pos.y, w, h); }
+  else if (rot == 1) { rect = mu_rect(pos.x - h, pos.y, h, w); }
+  else if (rot == 2) { rect = mu_rect(pos.x - w, pos.y - h, w, h); }
+  else               { rect = mu_rect(pos.x, pos.y - w, h, w); }
+  size = sizeof(mu_TextRotCommand) + len;
+  clipped = mu_check_clip(ctx, rect);
+  if (clipped == MU_CLIP_ALL) { return; }
+  /* drop the command instead of aborting when the list is nearly full;
+  ** checked before any CLIP is emitted so the stream stays balanced */
+  need = size;
+  if (clipped == MU_CLIP_PART) { need += (int) sizeof(mu_ClipCommand); }
+  if (ctx->command_list.idx + need >= MU_COMMANDLIST_SIZE) { return; }
+  if (clipped == MU_CLIP_PART) { mu_set_clip(ctx, mu_get_clip_rect(ctx)); }
+  cmd = mu_push_command(ctx, MU_COMMAND_TEXTROT, size);
+  memcpy(cmd->textrot.str, str, len);
+  cmd->textrot.str[len] = '\0';
+  cmd->textrot.pos = pos;
+  cmd->textrot.color = color;
+  cmd->textrot.font = font;
+  cmd->textrot.rot = rot;
+  /* reset clipping if it was set */
+  if (clipped) { mu_set_clip(ctx, unclipped_rect); }
+}
+
+/* ---- end mu_plot add ---- */
+
+
 /*============================================================================
 ** layout
 **============================================================================*/

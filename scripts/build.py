@@ -18,6 +18,7 @@ Usage:
     python scripts/build.py            # build all
     python scripts/build.py demo       # build only the GUI demo
     python scripts/build.py headless   # build only the headless runner
+    python scripts/build.py qcp        # build only the QCustomPlot-style demo  # mu_plot add
 """
 
 from __future__ import annotations
@@ -38,6 +39,13 @@ DEMO_SRCS = [
 ]
 HEADLESS_SRCS = [
     PROJECT_ROOT / "examples" / "headless" / "main.c",
+    MICROUI / "src" / "microui.c",
+]
+# mu_plot add: standalone QCustomPlot-style demo sources (built by "qcp" only)
+QCP_SRCS = [
+    PROJECT_ROOT / "examples" / "qcp_demo" / "main.c",
+    PROJECT_ROOT / "examples" / "mu_plot" / "mu_plot.c",
+    MICROUI / "demo" / "renderer.c",
     MICROUI / "src" / "microui.c",
 ]
 
@@ -128,6 +136,28 @@ def build_headless(gcc: Path, env):
     return run([str(x) for x in cmd], env)
 
 
+def build_qcp(gcc: Path, sdl: Path, env):  # mu_plot add
+    BIN.mkdir(parents=True, exist_ok=True)
+    inc = ["-I", MICROUI / "src", "-I", MICROUI / "demo",
+           "-I", PROJECT_ROOT / "examples" / "mu_plot",
+           "-I", PROJECT_ROOT / "examples" / "qcp_demo"]
+    for d in sdl_include_dirs(sdl):
+        inc += ["-I", d]
+    lib = []
+    for d in sdl_lib_dirs(sdl):
+        lib += ["-L", d]
+    cmd = [gcc, "-std=c11", *inc, *lib, *QCP_SRCS,
+           "-lmingw32", "-lSDL2main", "-lSDL2", "-lopengl32", "-lm",
+           "-o", BIN / "qcp_demo.exe"]
+    if not run([str(x) for x in cmd], env):
+        return False
+    dll = sdl_dll(sdl)
+    if dll:
+        shutil.copy2(dll, BIN / "SDL2.dll")
+        print(f"[done] copied runtime {dll.name} -> {BIN}")
+    return True
+
+
 def main() -> int:
     import os
 
@@ -150,6 +180,14 @@ def main() -> int:
     if target in ("all", "headless"):
         print("[build] headless runner")
         ok = build_headless(gcc, env) and ok
+    if target in ("qcp", "qcp_demo"):  # mu_plot add
+        if not sdl:
+            print("[error] SDL2 dev package not found. Run scripts/fetch_sdl.py "
+                  "or `pacman -S mingw-w64-ucrt-x86_64-SDL2`.", file=sys.stderr)
+            ok = False
+        else:
+            print(f"[build] qcp (SDL2 from {sdl})")
+            ok = build_qcp(gcc, sdl, env) and ok
 
     print("[done] build " + ("succeeded" if ok else "failed"))
     return 0 if ok else 1

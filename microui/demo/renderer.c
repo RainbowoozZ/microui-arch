@@ -150,6 +150,127 @@ void r_draw_icon(int id, mu_Rect rect, mu_Color color) {
 }
 
 
+/* ---- mu_plot add: plot primitives ---- */
+
+/* Immediate-mode geometry cannot share the quad batch, so flush pending
+** quads first (keeps z-order) and draw inside the same pixel-space ortho
+** that flush() installs. */
+static void begin_flat_2d(void) {
+  flush();
+  glViewport(0, 0, width, height);
+  glMatrixMode(GL_PROJECTION);
+  glPushMatrix();
+  glLoadIdentity();
+  glOrtho(0.0f, width, height, 0.0f, -1.0f, +1.0f);
+  glMatrixMode(GL_MODELVIEW);
+  glPushMatrix();
+  glLoadIdentity();
+}
+
+
+static void end_flat_2d(void) {
+  glMatrixMode(GL_MODELVIEW);
+  glPopMatrix();
+  glMatrixMode(GL_PROJECTION);
+  glPopMatrix();
+}
+
+
+/* Emit one vertex of a glyph quad: rotate the offset (x, y) about `pos`
+** by rot quarter turns clockwise and pair it with the atlas texcoord. */
+static void emit_rot_vertex(mu_Vec2 pos, int x, int y, int rot, float u,
+  float v)
+{
+  int rx = x, ry = y;
+  switch (rot) {
+    case 1: rx = -y; ry =  x; break;
+    case 2: rx = -x; ry = -y; break;
+    case 3: rx =  y; ry = -x; break;
+  }
+  glTexCoord2f(u, v);
+  glVertex2i(pos.x + rx, pos.y + ry);
+}
+
+
+void r_draw_line(const mu_Vec2 *points, int count, mu_Color color) {
+  int i;
+  begin_flat_2d();
+  glDisable(GL_TEXTURE_2D);
+  glDisableClientState(GL_VERTEX_ARRAY);
+  glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+  glDisableClientState(GL_COLOR_ARRAY);
+  glColor4ub(color.r, color.g, color.b, color.a);
+  glLineWidth(1);
+  glBegin(GL_LINE_STRIP);
+  for (i = 0; i < count; i++) { glVertex2i(points[i].x, points[i].y); }
+  glEnd();
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  glEnable(GL_TEXTURE_2D);
+  end_flat_2d();
+}
+
+
+void r_draw_triangles(const mu_Vec2 *points, int count, mu_Color color) {
+  int i;
+  begin_flat_2d();
+  glDisable(GL_TEXTURE_2D);
+  glDisableClientState(GL_VERTEX_ARRAY);
+  glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+  glDisableClientState(GL_COLOR_ARRAY);
+  glColor4ub(color.r, color.g, color.b, color.a);
+  glBegin(GL_TRIANGLES);
+  for (i = 0; i < count; i++) { glVertex2i(points[i].x, points[i].y); }
+  glEnd();
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  glEnable(GL_TEXTURE_2D);
+  end_flat_2d();
+}
+
+
+void r_draw_text_rot(const char *text, mu_Vec2 pos, int rot, mu_Color color) {
+  mu_Vec2 cursor = { 0, 0 }; /* unrotated glyph offset from pos */
+  const char *p;
+  rot = ((rot % 4) + 4) % 4;
+  begin_flat_2d();
+  glDisableClientState(GL_VERTEX_ARRAY);
+  glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+  glDisableClientState(GL_COLOR_ARRAY);
+  glColor4ub(color.r, color.g, color.b, color.a);
+  glBegin(GL_QUADS);
+  for (p = text; *p; p++) {
+    mu_Rect src;
+    int x0, y0, x1, y1;
+    float u0, v0, u1, v1;
+    if ((*p & 0xc0) == 0x80) { continue; }
+    src = atlas[ATLAS_FONT + mu_min((unsigned char) *p, 127)];
+    x0 = cursor.x;
+    y0 = cursor.y;
+    x1 = cursor.x + src.w;
+    y1 = cursor.y + src.h;
+    u0 = src.x / (float) ATLAS_WIDTH;
+    v0 = src.y / (float) ATLAS_HEIGHT;
+    u1 = (src.x + src.w) / (float) ATLAS_WIDTH;
+    v1 = (src.y + src.h) / (float) ATLAS_HEIGHT;
+    emit_rot_vertex(pos, x0, y0, rot, u0, v0);
+    emit_rot_vertex(pos, x1, y0, rot, u1, v0);
+    emit_rot_vertex(pos, x1, y1, rot, u1, v1);
+    emit_rot_vertex(pos, x0, y1, rot, u0, v1);
+    cursor.x += src.w;
+  }
+  glEnd();
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  end_flat_2d();
+}
+
+/* ---- end mu_plot add ---- */
+
+
 int r_get_text_width(const char *text, int len) {
   int res = 0;
   for (const char *p = text; *p && len--; p++) {
