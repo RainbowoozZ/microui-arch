@@ -44,6 +44,7 @@ HEADLESS_SRCS = [
 # mu_plot add: standalone QCustomPlot-style demo sources (built by "qcp" only)
 QCP_SRCS = [
     PROJECT_ROOT / "examples" / "qcp_demo" / "main.c",
+    PROJECT_ROOT / "examples" / "qcp_demo" / "demos.c",  # mu_plot add
     PROJECT_ROOT / "examples" / "mu_plot" / "mu_plot.c",
     MICROUI / "demo" / "renderer.c",
     MICROUI / "src" / "microui.c",

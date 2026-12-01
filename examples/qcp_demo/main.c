@@ -1,22 +1,20 @@
 /*
-** mu_plot M1 smoke application.
+** QCustomPlot-style demo shell for the mu_plot module.
 **
-** Minimal SDL2/OpenGL frontend used to prove the three new microui plot
-** commands (LINE, TRIANGLES, TEXTROT) work end to end: it draws one sine
-** polyline, one flat-filled quad emitted as two triangles and one
-** quarter-turned label inside a single window. The full QCustomPlot-style
-** demo shell and its eight tabs are added in milestone M2.
+** SDL2/OpenGL frontend: initializes the window and microui, forwards the
+** standard input events (the same pattern as microui/demo/main.c) and
+** renders the command stream. All demo content lives in demos.c.
 **
-** Run:  ./bin/qcp_demo.exe [--frames N]     (render N frames, then exit)
+** Run:  ./bin/qcp_demo.exe [--frames N]   (render N frames, then exit 0)
 */
 
 #include <SDL2/SDL.h>
-#include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "renderer.h"
 #include "microui.h"
-#include "mu_plot.h" /* API placeholder, populated in M2 */
+#include "demos.h"
 
 #define WIDTH  800
 #define HEIGHT 600
@@ -27,6 +25,18 @@ static const char button_map[256] = {
   [ SDL_BUTTON_LEFT   & 0xff ] =  MU_MOUSE_LEFT,
   [ SDL_BUTTON_RIGHT  & 0xff ] =  MU_MOUSE_RIGHT,
   [ SDL_BUTTON_MIDDLE & 0xff ] =  MU_MOUSE_MIDDLE,
+};
+
+/* SDL key -> microui modifier bit; pattern copied from microui/demo/main.c */
+static const char key_map[256] = {
+  [ SDLK_LSHIFT       & 0xff ] = MU_KEY_SHIFT,
+  [ SDLK_RSHIFT       & 0xff ] = MU_KEY_SHIFT,
+  [ SDLK_LCTRL        & 0xff ] = MU_KEY_CTRL,
+  [ SDLK_RCTRL        & 0xff ] = MU_KEY_CTRL,
+  [ SDLK_LALT         & 0xff ] = MU_KEY_ALT,
+  [ SDLK_RALT         & 0xff ] = MU_KEY_ALT,
+  [ SDLK_RETURN       & 0xff ] = MU_KEY_RETURN,
+  [ SDLK_BACKSPACE    & 0xff ] = MU_KEY_BACKSPACE,
 };
 
 
@@ -46,38 +56,7 @@ static int text_height(mu_Font font) {
 
 static void process_frame(mu_Context *ctx) {
   mu_begin(ctx);
-  if (mu_begin_window(ctx, "mu_plot M1 smoke", mu_rect(10, 10, 780, 560))) {
-    mu_Rect area = mu_get_current_container(ctx)->body;
-    mu_Vec2 pts[100];
-    int i;
-
-    /* 100-point sine polyline across the window body */
-    for (i = 0; i < 100; i++) {
-      int x = area.x + (area.w - 1) * i / 99;
-      int y = area.y + area.h / 2
-            - (int) (sin(i * 0.25) * (area.h / 3.0));
-      pts[i] = mu_vec2(x, y);
-    }
-    mu_draw_line(ctx, pts, 100, mu_color(40, 90, 200, 255));
-
-    /* one flat-filled quad, emitted as two triangles */
-    {
-      int x = area.x + 40;
-      int y = area.y + 40;
-      mu_Vec2 tris[6] = {
-        { x, y }, { x + 120, y }, { x, y + 80 },
-        { x + 120, y }, { x + 120, y + 80 }, { x, y + 80 }
-      };
-      mu_draw_triangles(ctx, tris, 6, mu_color(60, 160, 80, 160));
-    }
-
-    /* rotated label: one quarter turn clockwise, reads bottom-to-top */
-    mu_draw_text_rot(ctx, NULL, "MU PLOT", -1,
-      mu_vec2(area.x + area.w - 30, area.y + area.h - 30),
-      mu_color(220, 60, 60, 255), 3);
-
-    mu_end_window(ctx);
-  }
+  qcp_demo_ui(ctx);
   mu_end(ctx);
 }
 
@@ -85,9 +64,10 @@ static void process_frame(mu_Context *ctx) {
 static void render(mu_Context *ctx) {
   mu_Command *cmd = NULL;
 
-  /* the renderer never resets glScissor, so start every frame unclipped */
+  /* the renderer never resets glScissor, so start every frame unclipped;
+  ** otherwise a leftover plot clip would corrupt the clear */
   r_set_clip_rect(mu_rect(0, 0, WIDTH, HEIGHT));
-  r_clear(mu_color(40, 44, 52, 255));
+  r_clear(mu_color(36, 40, 46, 255));
 
   while (mu_next_command(ctx, &cmd)) {
     switch (cmd->type) {
@@ -154,11 +134,21 @@ int main(int argc, char **argv) {
         case SDL_QUIT: running = 0; break;
         case SDL_MOUSEMOTION: mu_input_mousemove(ctx, e.motion.x, e.motion.y); break;
         case SDL_MOUSEWHEEL: mu_input_scroll(ctx, 0, e.wheel.y * -30); break;
+        case SDL_TEXTINPUT: mu_input_text(ctx, e.text.text); break;
+
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP: {
           int b = button_map[e.button.button & 0xff];
           if (b && e.type == SDL_MOUSEBUTTONDOWN) { mu_input_mousedown(ctx, e.button.x, e.button.y, b); }
           if (b && e.type ==   SDL_MOUSEBUTTONUP) { mu_input_mouseup(ctx, e.button.x, e.button.y, b);   }
+          break;
+        }
+
+        case SDL_KEYDOWN:
+        case SDL_KEYUP: {
+          int c = key_map[e.key.keysym.sym & 0xff];
+          if (c && e.type == SDL_KEYDOWN) { mu_input_keydown(ctx, c); }
+          if (c && e.type ==   SDL_KEYUP) { mu_input_keyup(ctx, c);   }
           break;
         }
       }
