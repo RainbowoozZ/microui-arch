@@ -42,6 +42,17 @@ static double qcp_rand(unsigned int *seed) {
 }
 
 
+/* shared status hint for tabs showing the plain (x, y) cursor position */
+static void status_cursor(mu_Context *ctx, const mu_Plot *p, char *status,
+  int status_size)
+{
+  double dx, dy;
+  if (!mu_mouse_over(ctx, p->area)) { return; }
+  mu_plot_to_data(p, ctx->mouse_pos.x, ctx->mouse_pos.y, &dx, &dy);
+  snprintf(status, status_size, "cursor: (%.2f, %.2f)", dx, dy);
+}
+
+
 /*============================================================================
 ** Quadratic tab (y = x^2 over [-10, 10], 401 samples)
 **============================================================================*/
@@ -80,12 +91,7 @@ static void quadratic_draw(mu_Context *ctx, mu_Rect canvas, char *status,
   mu_plot_line(ctx, &quadratic_plot, quadratic_x, quadratic_y, QCP_SAMPLES,
     mu_color(40, 90, 200, 255), 2, MU_PLOT_STYLE_LINE, "Quadratic");
 
-  if (mu_mouse_over(ctx, quadratic_plot.area)) {
-    double dx, dy;
-    mu_plot_to_data(&quadratic_plot, ctx->mouse_pos.x, ctx->mouse_pos.y,
-                    &dx, &dy);
-    snprintf(status, status_size, "cursor: (%.2f, %.2f)", dx, dy);
-  }
+  status_cursor(ctx, &quadratic_plot, status, status_size);
 
   mu_plot_end(ctx, &quadratic_plot);
 }
@@ -146,11 +152,7 @@ static void bars_draw(mu_Context *ctx, mu_Rect canvas, char *status,
   mu_plot_bars(ctx, &bars_plot, bars_x_b, bars_b, BARS_COUNT, BARS_WIDTH,
     fill_b, line_b, "Series B");
 
-  if (mu_mouse_over(ctx, bars_plot.area)) {
-    double dx, dy;
-    mu_plot_to_data(&bars_plot, ctx->mouse_pos.x, ctx->mouse_pos.y, &dx, &dy);
-    snprintf(status, status_size, "cursor: (%.2f, %.2f)", dx, dy);
-  }
+  status_cursor(ctx, &bars_plot, status, status_size);
 
   mu_plot_end(ctx, &bars_plot);
 }
@@ -311,12 +313,7 @@ static void line_style_draw(mu_Context *ctx, mu_Rect canvas, char *status,
       series[i].label);
   }
 
-  if (mu_mouse_over(ctx, line_style_plot.area)) {
-    double dx, dy;
-    mu_plot_to_data(&line_style_plot, ctx->mouse_pos.x, ctx->mouse_pos.y,
-      &dx, &dy);
-    snprintf(status, status_size, "cursor: (%.2f, %.2f)", dx, dy);
-  }
+  status_cursor(ctx, &line_style_plot, status, status_size);
 
   mu_plot_end(ctx, &line_style_plot);
 }
@@ -328,7 +325,8 @@ static void line_style_draw(mu_Context *ctx, mu_Rect canvas, char *status,
 
 #define RT_POINTS 300
 #define RT_WINDOW 8.0    /* seconds shown on the x axis */
-#define RT_STEP   0.025  /* 40 Hz sample spacing: 300 points = 7.5 s */
+/* spacing that makes the 300 samples span exactly the rolling window */
+#define RT_STEP   (RT_WINDOW / (RT_POINTS - 1))
 
 static mu_Plot realtime_plot;
 static double rt_time[RT_POINTS];
@@ -471,7 +469,6 @@ static void realtime_draw(mu_Context *ctx, mu_Rect canvas, char *status,
 **============================================================================*/
 
 #define SINC_SAMPLES   300
-#define SINC_MAX_MARKS ((SINC_SAMPLES + 1) / 2)  /* stride >= 2 caps the count */
 
 static mu_Plot sinc_plot;
 static double sinc_x[SINC_SAMPLES];
@@ -498,33 +495,6 @@ static void sinc_setup(void) {
 }
 
 
-/* Every disc marker goes into a single triangle array that is emitted as ONE
-** MU_COMMAND_TRIANGLES command: each marker is an 8-gon triangle fan (8
-** triangles = 24 vertices), so SINC_MAX_MARKS markers cost at most
-** 32 + 8 * 24 * SINC_MAX_MARKS = ~28.8 KB of the 256 KB command buffer. */
-static void sinc_draw_markers(mu_Context *ctx, const mu_Plot *p,
-  const double *xs, const double *ys, int n, int stride, int radius,
-  mu_Color color)
-{
-  mu_Vec2 tris[SINC_MAX_MARKS * 24];
-  int count = 0, i, k;
-
-  for (i = 0; i < n; i += stride) {
-    mu_Vec2 sp = mu_plot_to_screen(p, xs[i], ys[i]);
-    for (k = 0; k < 8; k++) {
-      double a0 = k * QCP_PI / 4.0;
-      double a1 = (k + 1) * QCP_PI / 4.0;
-      tris[count++] = sp;
-      tris[count++] = mu_vec2(sp.x + (int) floor(cos(a0) * radius + 0.5),
-                              sp.y + (int) floor(sin(a0) * radius + 0.5));
-      tris[count++] = mu_vec2(sp.x + (int) floor(cos(a1) * radius + 0.5),
-                              sp.y + (int) floor(sin(a1) * radius + 0.5));
-    }
-  }
-  if (count >= 3) { mu_draw_triangles(ctx, tris, count, color); }
-}
-
-
 static void sinc_draw(mu_Context *ctx, mu_Rect canvas, char *status,
   int status_size)
 {
@@ -541,36 +511,27 @@ static void sinc_draw(mu_Context *ctx, mu_Rect canvas, char *status,
   px_per_sample = (double) (sinc_plot.area.w - 1) / (SINC_SAMPLES - 1);
   stride = px_per_sample > 0.0 ? (int) (5.0 / px_per_sample + 0.5) : 1;
   if (stride < 2) { stride = 2; }
-  sinc_draw_markers(ctx, &sinc_plot, sinc_x, sinc_y, SINC_SAMPLES, stride, 2,
-    mu_color(200, 70, 50, 255));
+  mu_plot_scatter_discs(ctx, &sinc_plot, sinc_x, sinc_y, SINC_SAMPLES,
+    stride, 2, mu_color(200, 70, 50, 255));
 
-  if (mu_mouse_over(ctx, sinc_plot.area)) {
-    double dx, dy;
-    mu_plot_to_data(&sinc_plot, ctx->mouse_pos.x, ctx->mouse_pos.y,
-      &dx, &dy);
-    snprintf(status, status_size, "cursor: (%.2f, %.2f)", dx, dy);
-  }
+  status_cursor(ctx, &sinc_plot, status, status_size);
 
   mu_plot_end(ctx, &sinc_plot);
 }
 
 
 /*============================================================================
-** Date tab (10 points over ~8 months on a TIME x axis)
+** Date tab (10 points over ~3 months on a TIME x axis)
 **============================================================================*/
 
 #define DATE_COUNT 10
-#define DATE_STEP  (27.0 * 86400.0)   /* ~27 days between samples */
+#define DATE_STEP  (10.0 * 86400.0)   /* 10 days between samples */
 #define DATE_START 1704067200.0       /* 2024-01-01 00:00:00 UTC */
 
 static mu_Plot date_plot;
 static double date_time[DATE_COUNT];
 static double date_value[DATE_COUNT] =
   { 3.2, 4.1, 3.6, 5.0, 4.4, 5.8, 5.1, 6.3, 5.7, 6.9 };
-static const char *date_months[12] = {
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-};
 
 
 static void date_setup(void) {
@@ -582,9 +543,8 @@ static void date_setup(void) {
   mu_plot_reset_bounds(&date_plot);
   mu_plot_set_mode(&date_plot, MU_PLOT_X, MU_PLOT_TIME);
   mu_plot_set_mode(&date_plot, MU_PLOT_Y, MU_PLOT_LINEAR);
-  /* over an eight-month span the shared ticker picks 30-day steps and prints
-  ** the month/year ("3 Mar" style labels appear for the shorter spans of the
-  ** candlestick and realtime tabs) */
+  /* the roughly three-month span makes the shared ticker pick 14-day steps,
+  ** which print day/month labels ("3 Mar" style) */
   mu_plot_set_range(&date_plot, MU_PLOT_X, DATE_START - DATE_STEP * 0.4,
     DATE_START + (DATE_COUNT - 1) * DATE_STEP + DATE_STEP * 0.4);
   mu_plot_set_range(&date_plot, MU_PLOT_Y, 2.0, 8.0);
@@ -632,16 +592,11 @@ static void date_draw(mu_Context *ctx, mu_Rect canvas, char *status,
 
   if (mu_mouse_over(ctx, date_plot.area)) {
     double dx, dy;
-    time_t tt;
-    struct tm *tmv;
+    char when[MU_PLOT_LABEL_SIZE];
     mu_plot_to_data(&date_plot, ctx->mouse_pos.x, ctx->mouse_pos.y,
       &dx, &dy);
-    tt = (time_t) dx;
-    tmv = gmtime(&tt);
-    if (tmv) {
-      snprintf(status, status_size, "cursor: %d %s, value %.2f",
-        tmv->tm_mday, date_months[tmv->tm_mon], dy);
-    }
+    mu_plot_format_time(dx, when, (int) sizeof(when));
+    snprintf(status, status_size, "cursor: %s, value %.2f", when, dy);
   }
 
   mu_plot_end(ctx, &date_plot);

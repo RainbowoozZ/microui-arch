@@ -200,7 +200,6 @@ void r_draw_line(const mu_Vec2 *points, int count, mu_Color color) {
   glDisableClientState(GL_TEXTURE_COORD_ARRAY);
   glDisableClientState(GL_COLOR_ARRAY);
   glColor4ub(color.r, color.g, color.b, color.a);
-  glLineWidth(1);
   glBegin(GL_LINE_STRIP);
   for (i = 0; i < count; i++) { glVertex2i(points[i].x, points[i].y); }
   glEnd();

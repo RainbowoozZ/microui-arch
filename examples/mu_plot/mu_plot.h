@@ -80,6 +80,7 @@ typedef struct {
   double data_max[2];
   int has_data[2];
   /* interaction state */
+  int active;                 /* begin succeeded and the clip rect is pushed */
   int dragging;               /* left-drag pan in progress */
   int box_zoom;               /* right-drag box zoom in progress */
   mu_Vec2 drag_start;
@@ -102,6 +103,9 @@ void mu_plot_set_label(mu_Plot *p, int axis, const char *label);
 void mu_plot_set_auto_fit(mu_Plot *p, int axis, int on);
 void mu_plot_reset_bounds(mu_Plot *p);
 void mu_plot_rescale(mu_Plot *p);
+/* format an epoch timestamp for a day-scale time axis ("3 Mar"); the axis
+** ticker uses the same formatter, so labels and status text stay in sync */
+void mu_plot_format_time(double secs, char *out, int outsz);
 
 /* per-frame drawing; series calls go between begin and end */
 int mu_plot_begin(mu_Context *ctx, mu_Plot *p, mu_Rect frame);
@@ -111,6 +115,10 @@ void mu_plot_line(mu_Context *ctx, mu_Plot *p, const double *xs,
 void mu_plot_scatter(mu_Context *ctx, mu_Plot *p, const double *xs,
   const double *ys, int n, mu_Color color, int shape, int size_px,
   const char *label);
+/* disc markers at every `stride`-th sample, batched into triangle commands;
+** used where a dense curve needs thinned markers on top of a line */
+void mu_plot_scatter_discs(mu_Context *ctx, mu_Plot *p, const double *xs,
+  const double *ys, int n, int stride, int radius, mu_Color color);
 void mu_plot_bars(mu_Context *ctx, mu_Plot *p, const double *xs,
   const double *ys, int n, double bar_w_data, mu_Color fill,
   mu_Color outline, const char *label);

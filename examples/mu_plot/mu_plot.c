@@ -365,6 +365,8 @@ static void plot_vline(mu_Context *ctx, const mu_Plot *p, double v,
   double f;
   int x;
   if (!plot_axis_frac(&p->x, v, &f)) { return; }
+  /* ticks may fall just outside the range (floor-aligned time ticks) */
+  if (f < 0.0 || f > 1.0) { return; }
   x = p->area.x + plot_round(f * (p->area.w - 1));
   pts[0] = mu_vec2(x, p->area.y);
   pts[1] = mu_vec2(x, p->area.y + p->area.h - 1);
@@ -379,6 +381,7 @@ static void plot_hline(mu_Context *ctx, const mu_Plot *p, double v,
   double f;
   int y;
   if (!plot_axis_frac(&p->y, v, &f)) { return; }
+  if (f < 0.0 || f > 1.0) { return; }
   y = p->area.y + (p->area.h - 1) - plot_round(f * (p->area.h - 1));
   pts[0] = mu_vec2(p->area.x, y);
   pts[1] = mu_vec2(p->area.x + p->area.w - 1, y);
@@ -421,6 +424,7 @@ static void plot_draw_axes(mu_Context *ctx, mu_Plot *p) {
     double f;
     int sx;
     if (!plot_axis_frac(&p->x, xt.pos[i], &f)) { continue; }
+    if (f < 0.0 || f > 1.0) { continue; }
     sx = p->area.x + plot_round(f * (p->area.w - 1));
     tw = ctx->text_width(p->font, xt.label[i], -1);
     mu_draw_text(ctx, p->font, xt.label[i], -1,
@@ -688,6 +692,14 @@ void mu_plot_rescale(mu_Plot *p) {
 }
 
 
+/* public day-scale formatter; reuses the ticker formatter so the demo's
+** status text cannot drift from the axis labels */
+void mu_plot_format_time(double secs, char *out, int outsz) {
+  if (!out || outsz <= 0) { return; }
+  plot_format_time(secs, 86400.0, out, outsz);
+}
+
+
 /*============================================================================
 ** per-frame drawing
 **============================================================================*/
@@ -719,6 +731,7 @@ int mu_plot_begin(mu_Context *ctx, mu_Plot *p, mu_Rect frame) {
   /* everything the caller draws between begin and end is clipped to the
   ** data area; mu_plot_end pops this clip rect */
   mu_push_clip_rect(ctx, p->area);
+  p->active = 1;
   return 1;
 }
 
@@ -792,6 +805,23 @@ void mu_plot_line(mu_Context *ctx, mu_Plot *p, const double *xs,
 }
 
 
+/* fill one 8-gon disc marker as 8 triangles (24 vertices); the caller
+** appends the vertices to its own triangle batch */
+static int plot_disc_fan(mu_Vec2 sp, int radius, mu_Vec2 *out) {
+  int k;
+  for (k = 0; k < 8; k++) {
+    double a0 = k * PLOT_PI / 4.0;
+    double a1 = (k + 1) * PLOT_PI / 4.0;
+    out[3 * k + 0] = sp;
+    out[3 * k + 1] = mu_vec2(sp.x + plot_round(cos(a0) * radius),
+                             sp.y + plot_round(sin(a0) * radius));
+    out[3 * k + 2] = mu_vec2(sp.x + plot_round(cos(a1) * radius),
+                             sp.y + plot_round(sin(a1) * radius));
+  }
+  return 24;
+}
+
+
 void mu_plot_scatter(mu_Context *ctx, mu_Plot *p, const double *xs,
   const double *ys, int n, mu_Color color, int shape, int size_px,
   const char *label)
@@ -839,20 +869,13 @@ void mu_plot_scatter(mu_Context *ctx, mu_Plot *p, const double *xs,
         break;
       }
       case MU_PLOT_SHAPE_DISC: {
-        int k;
-        for (k = 0; k < 8; k++) {
-          double a0 = k * PLOT_PI / 4.0;
-          double a1 = (k + 1) * PLOT_PI / 4.0;
-          if (tris_count + 3 > tris_cap) {
-            mu_draw_triangles(ctx, tris, tris_count, color);
-            tris_count = 0;
-          }
-          tris[tris_count++] = sp;
-          tris[tris_count++] = mu_vec2(sp.x + plot_round(cos(a0) * radius),
-                                       sp.y + plot_round(sin(a0) * radius));
-          tris[tris_count++] = mu_vec2(sp.x + plot_round(cos(a1) * radius),
-                                       sp.y + plot_round(sin(a1) * radius));
+        int m;
+        if (tris_count + 24 > tris_cap) {
+          mu_draw_triangles(ctx, tris, tris_count, color);
+          tris_count = 0;
         }
+        m = plot_disc_fan(sp, radius, tris + tris_count);
+        tris_count += m;
         break;
       }
       case MU_PLOT_SHAPE_DIAMOND:
@@ -872,6 +895,30 @@ void mu_plot_scatter(mu_Context *ctx, mu_Plot *p, const double *xs,
     }
   }
   if (tris_count > 0) { mu_draw_triangles(ctx, tris, tris_count, color); }
+}
+
+
+void mu_plot_scatter_discs(mu_Context *ctx, mu_Plot *p, const double *xs,
+  const double *ys, int n, int stride, int radius, mu_Color color)
+{
+  mu_Vec2 tris[PLOT_SCATTER_BATCH * 6];
+  int count = 0, i;
+
+  if (!ctx || !p || !xs || !ys || n <= 0) { return; }
+  if (stride < 1) { stride = 1; }
+  if (radius < 1) { radius = 1; }
+  for (i = 0; i < n; i++) { plot_accum(p, xs[i], ys[i]); }
+
+  for (i = 0; i < n; i += stride) {
+    mu_Vec2 sp;
+    if (!plot_map(p, xs[i], ys[i], &sp)) { continue; }
+    if (count + 24 > (int) (sizeof(tris) / sizeof(tris[0]))) {
+      mu_draw_triangles(ctx, tris, count, color);
+      count = 0;
+    }
+    count += plot_disc_fan(sp, radius, tris + count);
+  }
+  if (count > 0) { mu_draw_triangles(ctx, tris, count, color); }
 }
 
 
@@ -941,8 +988,12 @@ void mu_plot_stat_box(mu_Context *ctx, mu_Plot *p, double cx, double half_w,
   line[1] = mu_vec2(x1, ymed.y);
   mu_draw_line(ctx, line, 2, outline);
 
-  /* whisker from the minimum to the maximum, with end caps */
+  /* whiskers: q1 down to the minimum and q3 up to the maximum, so the
+  ** line never cuts through the box interior */
   line[0] = mu_vec2(cx_px, ymin.y);
+  line[1] = mu_vec2(cx_px, yq1.y);
+  mu_draw_line(ctx, line, 2, outline);
+  line[0] = mu_vec2(cx_px, yq3.y);
   line[1] = mu_vec2(cx_px, ymax.y);
   mu_draw_line(ctx, line, 2, outline);
 
@@ -965,7 +1016,8 @@ void mu_plot_legend(mu_Plot *p, mu_Color color, const char *label) {
 
 
 void mu_plot_end(mu_Context *ctx, mu_Plot *p) {
-  if (!ctx || !p) { return; }
+  /* only pop the clip rect when begin actually pushed it */
+  if (!ctx || !p || !p->active) { return; }
   plot_draw_legend(ctx, p);
   if (p->box_zoom) {
     int x0 = mu_min(p->drag_start.x, ctx->mouse_pos.x);
@@ -975,6 +1027,7 @@ void mu_plot_end(mu_Context *ctx, mu_Plot *p) {
     mu_draw_box(ctx, mu_rect(x0, y0, w + 1, h + 1), p->axis);
   }
   mu_pop_clip_rect(ctx);
+  p->active = 0;
 }
 
 

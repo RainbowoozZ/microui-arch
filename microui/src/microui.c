@@ -523,7 +523,7 @@ void mu_draw_icon(mu_Context *ctx, int id, mu_Rect rect, mu_Color color) {
 /* ---- mu_plot add: plot primitives ---- */
 
 /* bounding box of a point list; one extra pixel covers the stroke width */
-static mu_Rect plot_points_bbox(const mu_Vec2 *points, int count) {
+static mu_Rect points_bbox(const mu_Vec2 *points, int count) {
   int i, minx, miny, maxx, maxy;
   minx = maxx = points[0].x;
   miny = maxy = points[0].y;
@@ -544,14 +544,16 @@ void mu_draw_line(mu_Context *ctx, const mu_Vec2 *points, int count,
   mu_Rect rect;
   int size, clipped, need;
   if (count < 2) { return; }
-  rect = plot_points_bbox(points, count);
+  rect = points_bbox(points, count);
   size = 32 + 8 * count;
   clipped = mu_check_clip(ctx, rect);
   if (clipped == MU_CLIP_ALL) { return; }
   /* drop the command instead of aborting when the list is nearly full;
   ** checked before any CLIP is emitted so the stream stays balanced */
   need = size;
-  if (clipped == MU_CLIP_PART) { need += (int) sizeof(mu_ClipCommand); }
+  /* a partially clipped command emits two CLIPs: the pre-clip and the
+  ** restore below, so both must fit */
+  if (clipped == MU_CLIP_PART) { need += 2 * (int) sizeof(mu_ClipCommand); }
   if (ctx->command_list.idx + need >= MU_COMMANDLIST_SIZE) { return; }
   if (clipped == MU_CLIP_PART) { mu_set_clip(ctx, mu_get_clip_rect(ctx)); }
   cmd = mu_push_command(ctx, MU_COMMAND_LINE, size);
@@ -571,14 +573,16 @@ void mu_draw_triangles(mu_Context *ctx, const mu_Vec2 *points, int count,
   mu_Rect rect;
   int size, clipped, need;
   if (count < 3 || count % 3 != 0) { return; }
-  rect = plot_points_bbox(points, count);
+  rect = points_bbox(points, count);
   size = 32 + 8 * count;
   clipped = mu_check_clip(ctx, rect);
   if (clipped == MU_CLIP_ALL) { return; }
   /* drop the command instead of aborting when the list is nearly full;
   ** checked before any CLIP is emitted so the stream stays balanced */
   need = size;
-  if (clipped == MU_CLIP_PART) { need += (int) sizeof(mu_ClipCommand); }
+  /* a partially clipped command emits two CLIPs: the pre-clip and the
+  ** restore below, so both must fit */
+  if (clipped == MU_CLIP_PART) { need += 2 * (int) sizeof(mu_ClipCommand); }
   if (ctx->command_list.idx + need >= MU_COMMANDLIST_SIZE) { return; }
   if (clipped == MU_CLIP_PART) { mu_set_clip(ctx, mu_get_clip_rect(ctx)); }
   cmd = mu_push_command(ctx, MU_COMMAND_TRIANGLES, size);
@@ -613,7 +617,9 @@ void mu_draw_text_rot(mu_Context *ctx, mu_Font font, const char *str, int len,
   /* drop the command instead of aborting when the list is nearly full;
   ** checked before any CLIP is emitted so the stream stays balanced */
   need = size;
-  if (clipped == MU_CLIP_PART) { need += (int) sizeof(mu_ClipCommand); }
+  /* a partially clipped command emits two CLIPs: the pre-clip and the
+  ** restore below, so both must fit */
+  if (clipped == MU_CLIP_PART) { need += 2 * (int) sizeof(mu_ClipCommand); }
   if (ctx->command_list.idx + need >= MU_COMMANDLIST_SIZE) { return; }
   if (clipped == MU_CLIP_PART) { mu_set_clip(ctx, mu_get_clip_rect(ctx)); }
   cmd = mu_push_command(ctx, MU_COMMAND_TEXTROT, size);
